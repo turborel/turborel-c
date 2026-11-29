@@ -47,7 +47,8 @@ The calls a program makes most, by what each does:
 | Connect by a URI | `trl_connect_uri` |
 | Connect by settings given one by one | `trl_options_set`, then `trl_settings_resolve` and `trl_settings_connect` ([Settings](26-settings.md)) |
 | Read why a call failed | `trl_conn_failure`, `trl_failure_sqlstate`, `trl_failure_message` |
-| End a connection | `trl_conn_terminate`, then `trl_conn_free` |
+| End a connection, a transaction open rolled back | `trl_conn_close`, then `trl_conn_free` |
+| End a connection, a transaction open ended as SESSION.COMMIT_AT_END says | `trl_conn_terminate`, then `trl_conn_free` |
 | Run a statement | `trl_query` |
 | Run a statement with parameters given as text | `trl_query_params` |
 | Run a statement once with parameters given as typed values | `trl_query_values` ([Values](23-values.md)) |
@@ -136,7 +137,7 @@ int main(void) {
         printf("%s %s\n", trl_failure_sqlstate(trl_conn_failure(conn)), trl_failure_message(trl_conn_failure(conn)));
     }
     trl_result_free(result);
-    trl_conn_terminate(conn);
+    trl_conn_close(conn);
     trl_conn_free(conn);
     return 0;
 }

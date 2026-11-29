@@ -249,7 +249,7 @@ bytes, a value of at most 1,024; `TRL_NO_MEMORY`.
 `trl_conn_setting`, `trl_conn_setting_count`, `trl_conn_setting_at`,
 `trl_conn_set_read_timeout`, `trl_conn_read_timeout`,
 `trl_conn_set_max_body`, `trl_conn_ping`, `trl_conn_terminate`,
-`trl_conn_free`: a connection and its session.
+`trl_conn_close`, `trl_conn_free`: a connection and its session.
 
 ### SYNOPSIS
 
@@ -282,6 +282,7 @@ uint32_t trl_conn_read_timeout(const trl_conn *conn);
 trl_status trl_conn_set_max_body(trl_conn *conn, uint32_t bytes);
 trl_status trl_conn_ping(trl_conn *conn);
 trl_status trl_conn_terminate(trl_conn *conn);
+trl_status trl_conn_close(trl_conn *conn);
 void trl_conn_free(trl_conn *conn);
 ```
 
@@ -336,8 +337,18 @@ compressed one inflated, and a frame the server broke off as it closed
 the connection's failure. It
 waits at most the read timeout, else 60 seconds, on a stream that bounds
 itself [PROTOCOL Terminate 'X']. The connection is lost after.
+SESSION.COMMIT_AT_END is ON unless set, so `trl_conn_terminate` commits
+a transaction open. `trl_conn_close` closes as a program's close is
+expected to: a transaction open is rolled back first, by ROLLBACK,
+whatever SESSION.COMMIT_AT_END says, and the session then ended by
+`trl_conn_terminate`. A ROLLBACK that fails leaves the transaction
+perhaps open, so no Terminate follows it: the connection is dropped,
+which the server rolls back, and the close fails with the ROLLBACK's
+failure, or succeeds if the connection broke. A connection already
+lost has nothing to end [CLIENT Connecting].
 `trl_conn_free` closes a connection, over TLS with TLS's closing
-message, without Terminate.
+message, without Terminate; the server rolls back a session whose
+connection ends so.
 
 ### ERRORS
 

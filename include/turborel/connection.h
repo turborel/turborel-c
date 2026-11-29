@@ -251,7 +251,9 @@ TRL_API trl_status trl_conn_ping(trl_conn *conn);
 /**
  * @brief Ends the session, its transaction as the setting
  * SESSION.COMMIT_AT_END says, and waits for the server to close, at most
- * the read timeout, else TRL_TERMINATE_WITHIN_MS.
+ * the read timeout, else TRL_TERMINATE_WITHIN_MS. SESSION.COMMIT_AT_END is
+ * ON unless set, so a transaction open is committed; trl_conn_close()
+ * rolls it back instead.
  *
  * The connection is lost after, and is still freed.
  *
@@ -263,7 +265,28 @@ TRL_API trl_status trl_conn_ping(trl_conn *conn);
 TRL_API trl_status trl_conn_terminate(trl_conn *conn);
 
 /**
+ * @brief Closes the session as a program's close is expected to: a
+ * transaction open rolled back first, by ROLLBACK, whatever
+ * SESSION.COMMIT_AT_END says, then ended by trl_conn_terminate().
+ *
+ * A ROLLBACK that fails leaves the transaction perhaps open, so no
+ * Terminate is sent: the connection is dropped, which the server rolls
+ * back. A connection already lost has nothing to end. The connection is
+ * lost after, and is still freed.
+ *
+ * @param conn The connection.
+ * @return TRL_OK, of a connection already lost, or of one whose ROLLBACK
+ * failed as the connection broke, too; TRL_FAILED with the failure of a
+ * ROLLBACK the server or the client refused, the connection dropped, or
+ * as trl_conn_terminate() fails, nothing then open to commit;
+ * TRL_INVALID_ARGUMENT if `conn` is null.
+ */
+TRL_API trl_status trl_conn_close(trl_conn *conn);
+
+/**
  * @brief Closes the connection, if open, without Terminate, and frees it.
+ * The server rolls back a session whose connection ends without Terminate,
+ * so a transaction open is never committed.
  *
  * @param conn The connection; null does nothing.
  */

@@ -11,6 +11,7 @@
 #include "codec/compress.h"
 #include "codec/error.h"
 #include "codec/kinds.h"
+#include "conn/conn.h" // NOLINT(misc-include-cleaner): the connection's fields, set as a server would
 #include "harness.h"
 #include "script.h"
 #include "turborel/turborel.h"
@@ -320,6 +321,44 @@ static void a_longer_reply_loses_the_connection(trl_test *test) {
     script_free(&s);
 }
 
+/* A connection to a server answering as `plan` says, a transaction open. */
+static trl_conn *in_a_transaction(script *s, serving *plan) {
+    trl_conn *conn = connected(s, plan, NULL);
+    conn->active = true;
+    return conn;
+}
+
+/* Whether `s` was sent a Query after Ready, and nothing after it. */
+static bool query_alone(const script *s) {
+    return s->requests == 2U && s->kinds[1] == TRL_KIND_QUERY;
+}
+
+/**
+ * Verifies: [CLIENT Connecting] a close with a transaction open sends
+ * ROLLBACK, and Terminate only once it succeeds; a ROLLBACK the server
+ * refuses fails the close, the connection dropped with no Terminate, so
+ * SESSION.COMMIT_AT_END commits nothing; one that fails as the connection
+ * breaks, an Error of class 08 or a reply out of turn, closes it as well
+ * [PROTOCOL Terminate 'X'].
+ */
+static void a_close_rolls_back_before_terminate(trl_test *test) {
+    serving plan = {AFTER_ERROR_42, false, 0U};
+    script s;
+    trl_conn *conn = in_a_transaction(&s, &plan);
+    TRL_CHECK(test, trl_conn_close(conn) == TRL_FAILED && query_alone(&s) && trl_conn_is_lost(conn));
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "0A000") == 0);
+    trl_conn_free(conn);
+    script_free(&s);
+    static const after broken[] = {AFTER_ERROR_08, AFTER_PONG};
+    for (size_t i = 0U; i < sizeof broken / sizeof broken[0]; ++i) {
+        plan.after = broken[i];
+        conn = in_a_transaction(&s, &plan);
+        TRL_CHECK(test, trl_conn_close(conn) == TRL_OK && query_alone(&s) && trl_conn_is_lost(conn));
+        trl_conn_free(conn);
+        script_free(&s);
+    }
+}
+
 /**
  * Verifies: [PROTOCOL Terminate 'X'] Terminate ends the session; a
  * failing commit's Error, sent before the server closes, is its failure;
@@ -421,6 +460,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(compressed_frames_only_once_granted),
         TRL_TEST_CASE(a_longer_reply_loses_the_connection),
         TRL_TEST_CASE(terminate_gives_a_failing_commit),
+        TRL_TEST_CASE(a_close_rolls_back_before_terminate),
         TRL_TEST_CASE(terminate_reads_past_a_notice_to_its_error),
         TRL_TEST_CASE(a_stream_that_bounds_itself),
     };

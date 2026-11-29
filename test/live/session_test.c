@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #define SKIPPED 77
+#define DECIMAL 10
 #define PATH_BYTES 1024U
 #define UUID_TEXT "919108f7-52d1-4320-9bac-f847db4148a8"
 #define CONDITIONS_ASKED 2U
@@ -352,6 +353,61 @@ static void an_xml_value_goes_both_ways(trl_test *test) {
     trl_conn_free(conn);
 }
 
+/* The rows of KEPT another session sees, its transaction ended after; -1 if it cannot tell. */
+static int kept_rows(trl_conn *other) {
+    trl_result *result = NULL;
+    int rows = -1;
+    if (trl_query(other, "SELECT COUNT(*) FROM KEPT", &result) == TRL_OK && trl_result_text(result, 0U, 0U) != NULL) {
+        char *end = NULL;
+        rows = (int)strtol(trl_result_text(result, 0U, 0U), &end, DECIMAL);
+    }
+    trl_result_free(result);
+    return run(other, "COMMIT") ? rows : -1;
+}
+
+/**
+ * Verifies: [CLIENT Connecting] a connection closed with a transaction
+ * open has it rolled back first, whatever SESSION.COMMIT_AT_END says, so
+ * another session sees nothing of it, and is lost after; one already lost
+ * closes with nothing to end; one ended by Terminate has its transaction
+ * committed, SESSION.COMMIT_AT_END being ON; one freed with no Terminate,
+ * its socket closed, has it rolled back; one with none open closes by
+ * Terminate alone; a ROLLBACK the client refuses, as while a copy is under
+ * way, fails the close (SQLSTATE TB910), no Terminate sent, the
+ * connection dropped, which the server rolls back [PROTOCOL Terminate 'X'].
+ */
+static void closing_rolls_back_what_is_open(trl_test *test) {
+    trl_conn *other = live_trusted(NULL);
+    TRL_CHECK(test, run(other, "CREATE TABLE KEPT (K INTEGER)") && run(other, "COMMIT"));
+    trl_conn *closing = live_trusted(NULL);
+    TRL_CHECK(test, run(closing, "INSERT INTO KEPT VALUES (1)") && trl_conn_in_transaction(closing));
+    TRL_CHECK(test, trl_conn_close(closing) == TRL_OK && trl_conn_is_lost(closing));
+    TRL_CHECK(test, trl_conn_close(closing) == TRL_OK && trl_conn_close(NULL) == TRL_INVALID_ARGUMENT);
+    trl_conn_free(closing);
+    TRL_CHECK(test, kept_rows(other) == 0);
+    trl_conn *terminated = live_trusted(NULL);
+    TRL_CHECK(test, run(terminated, "INSERT INTO KEPT VALUES (2)") && trl_conn_terminate(terminated) == TRL_OK);
+    trl_conn_free(terminated);
+    TRL_CHECK(test, kept_rows(other) == 1);
+    trl_conn *dropped = live_trusted(NULL);
+    TRL_CHECK(test, run(dropped, "INSERT INTO KEPT VALUES (4)") && trl_conn_in_transaction(dropped));
+    trl_conn_free(dropped);
+    TRL_CHECK(test, kept_rows(other) == 1);
+    trl_conn *idle = live_trusted(NULL);
+    TRL_CHECK(test, !trl_conn_in_transaction(idle) && trl_conn_close(idle) == TRL_OK && trl_conn_is_lost(idle));
+    trl_conn_free(idle);
+    trl_conn *copying = live_trusted(NULL);
+    trl_copy_target target = {"KEPT", NULL, 0U};
+    trl_copy *copy = NULL;
+    TRL_CHECK(test, run(copying, "INSERT INTO KEPT VALUES (3)") && trl_copy_in(copying, &target, &copy) == TRL_OK);
+    TRL_CHECK(test, trl_conn_close(copying) == TRL_FAILED && trl_conn_is_lost(copying) &&
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(copying)), "TB910") == 0);
+    trl_copy_free(copy);
+    trl_conn_free(copying);
+    TRL_CHECK(test, kept_rows(other) == 1);
+    trl_conn_free(other);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-session"];
@@ -368,10 +424,15 @@ int main(int argc, char **argv) {
     bool ready = owner != NULL && run(owner, "CREATE SCHEMA AUTHORIZATION ANN") && run(owner, "COMMIT");
     trl_conn_free(owner);
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(a_completion_tells_its_counts),   TRL_TEST_CASE(conditions_and_notices),
-        TRL_TEST_CASE(a_cursor_ends_its_transaction),   TRL_TEST_CASE(reset_renews_the_session),
-        TRL_TEST_CASE(change_user_renews_as_another),   TRL_TEST_CASE(attributes_and_several_statements),
-        TRL_TEST_CASE(a_uuid_goes_both_ways),           TRL_TEST_CASE(an_xml_value_goes_both_ways),
+        TRL_TEST_CASE(closing_rolls_back_what_is_open),
+        TRL_TEST_CASE(a_completion_tells_its_counts),
+        TRL_TEST_CASE(conditions_and_notices),
+        TRL_TEST_CASE(a_cursor_ends_its_transaction),
+        TRL_TEST_CASE(reset_renews_the_session),
+        TRL_TEST_CASE(change_user_renews_as_another),
+        TRL_TEST_CASE(attributes_and_several_statements),
+        TRL_TEST_CASE(a_uuid_goes_both_ways),
+        TRL_TEST_CASE(an_xml_value_goes_both_ways),
         TRL_TEST_CASE(a_locator_keeps_its_transaction),
     };
     int result = ready ? trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases)) : EXIT_FAILURE;

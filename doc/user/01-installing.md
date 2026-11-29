@@ -128,7 +128,7 @@ int main(void) {
         }
     }
     trl_result_free(result);
-    trl_conn_terminate(conn);
+    trl_conn_close(conn);
     trl_conn_free(conn);
     return 0;
 }

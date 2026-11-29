@@ -290,6 +290,36 @@ trl_status trl_conn_terminate(trl_conn *conn) {
     return ended;
 }
 
+trl_status trl_conn_close(trl_conn *conn) {
+    if (conn == NULL) {
+        return TRL_INVALID_ARGUMENT;
+    }
+    if (conn->lost) {
+        /* Nothing to end: a session whose connection was lost was rolled
+           back by the server. */
+        trl_transport_close(&conn->transport);
+        return TRL_OK;
+    }
+    if (conn->active) {
+        trl_result *result = NULL;
+        bool rolled_back = trl_query(conn, "ROLLBACK", &result) == TRL_OK;
+        trl_result_free(result);
+        if (!rolled_back) {
+            /* Never Terminate with the transaction maybe open, which
+               SESSION.COMMIT_AT_END could commit: the connection dropped
+               instead, which the server rolls back; one already broken
+               the same, its failure no failure of the close. */
+            bool broken = conn->lost;
+            trl_transport_close(&conn->transport);
+            if (!conn->lost) {
+                trl_conn_lose(conn, &conn->failure);
+            }
+            return broken ? TRL_OK : TRL_FAILED;
+        }
+    }
+    return trl_conn_terminate(conn);
+}
+
 void trl_conn_free(trl_conn *conn) {
     if (conn == NULL) {
         return;

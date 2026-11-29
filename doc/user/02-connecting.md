@@ -31,7 +31,7 @@ int main(void) {
     if (trl_connect(target, "ann", trust, NULL, &conn) == TRL_OK) {
         printf("%s, as %s\n", trl_conn_server(conn), trl_conn_authorization(conn));
         printf("time zone %s\n", trl_conn_setting(conn, "SESSION.TIME_ZONE"));
-        trl_conn_terminate(conn);
+        trl_conn_close(conn);
     } else {
         char line[256];
         trl_failure_text(trl_conn_failure(conn), line, sizeof line);
@@ -71,7 +71,7 @@ int main(void) {
     if (trl_connect_uri("turborel://ann@127.0.0.1:17438/?tls_mode=disable&application_name=reports", &conn) ==
         TRL_OK) {
         printf("%s, as %s\n", trl_conn_server(conn), trl_conn_authorization(conn));
-        trl_conn_terminate(conn);
+        trl_conn_close(conn);
     } else {
         printf("%s %s\n", trl_failure_sqlstate(trl_conn_failure(conn)), trl_failure_message(trl_conn_failure(conn)));
     }
@@ -216,9 +216,11 @@ SERVER_READ_ONLY, CATALOG and OWNER among them.
 
 ## Ending, and cancelling
 
-`trl_conn_terminate` ends the session, its transaction as the setting
-SESSION.COMMIT_AT_END says, and gives the failure of a commit that
-fails then; `trl_conn_free` closes a connection without it.
+`trl_conn_close` ends the session, a transaction open rolled back
+first; `trl_conn_terminate` ends it with its transaction as the setting
+SESSION.COMMIT_AT_END says, committed unless it is OFF, and gives the
+failure of a commit that fails then; `trl_conn_free` closes a connection
+without Terminate, the server rolling back what was open.
 
 A canceller, made of a connection by `trl_canceller_new`, cancels the
 statement it is running from another thread: `trl_cancel` sends the

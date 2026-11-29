@@ -42,9 +42,11 @@ after COMMIT: none
 balance after ROLLBACK: 50
 ```
 
-A session ended by `trl_conn_terminate` with a transaction active ends
-it as the setting SESSION.COMMIT_AT_END says, committed unless it is
-OFF; a connection freed without Terminate, or lost, has it rolled back.
+A session closed by `trl_conn_close` with a transaction active has it
+rolled back first, whatever the server's settings say, as a program's
+close is expected to. One ended by `trl_conn_terminate` ends it as the
+setting SESSION.COMMIT_AT_END says, committed unless it is OFF; a
+connection freed without Terminate, or lost, has it rolled back.
 A statement that fails does not, of itself, end the transaction: whether
 it is still active, `trl_failure_active` tells of the failure
 ([Errors and Diagnostics](10-errors.md)).
