@@ -171,8 +171,23 @@ static void end(peer *p) {
     (void)close(p->fd);
 }
 
+/* Refuses a login, as a server whose database was opened again during it
+   refuses it: SQLSTATE 08004, connect again. */
+static void refuse(const peer *p) {
+    script s;
+    script_init(&s, NULL, NULL);
+    script_error(&s, -919, "08004", "the database was opened again: connect again", NULL);
+    put(p, s.to_client.data, s.to_client.length);
+    script_free(&s);
+}
+
 /* Takes one connection as the mode says. */
 static void take(fake *f, int i, peer *p) {
+    if (f->mode == FAKE_REFUSING) {
+        f->first[i] = read_frame(f, p);
+        refuse(p);
+        return;
+    }
     if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW) {
         uint8_t kind = read_frame(f, p);
         f->first[i] = kind;

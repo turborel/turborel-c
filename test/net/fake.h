@@ -30,6 +30,8 @@ typedef enum fake_mode {
     FAKE_CLOSE,
     /** @brief As FAKE_READY, but each Pong, and the close after Terminate, FAKE_SLOW_MS late. */
     FAKE_READY_SLOW,
+    /** @brief Reads Hello, refuses it as the database is opened again (SQLSTATE 08004), and closes. */
+    FAKE_REFUSING,
 } fake_mode;
 
 /** @brief A fake server. */

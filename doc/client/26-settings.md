@@ -178,7 +178,9 @@ trl_status trl_conn_role(trl_conn *conn, trl_server_role *out);
 and each address a host's name resolves to, every step within the
 connect timeout [CLIENT Several servers]. A server reached, logged in to
 and of the role `target` asks is kept; one that cannot be reached,
-refuses the user, or is of another role is left, and the next tried. A
+refuses the user, refuses the login for now (SQLSTATE 08004, as while
+its database is opened again), or is of another role is left, and the
+next tried. A
 password is proved by SCRAM-SHA-256, its channel bound as
 `channel_binding` says, its keys kept in the settings' cache; with none,
 the certificate `tls_certificate` names is presented; else the user is

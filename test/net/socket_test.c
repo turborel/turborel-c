@@ -5,6 +5,7 @@
  * what the system says when they cannot be, the connect timeout bounding
  * a login, and cancel over a connection of its own [PROTOCOL Cancel 'Z'].
  */
+#include "codec/kinds.h"
 #include "fake.h"
 #include "format.h"
 #include "harness.h"
@@ -187,6 +188,34 @@ static void a_cancel_gives_up_in_time(trl_test *test) {
     trl_target_free(target);
 }
 
+/**
+ * Verifies: [CLIENT Several servers] a server that refuses a login as its
+ * database is opened again (SQLSTATE 08004) is left, and the next server
+ * tried and kept; alone, its refusal is the failure, of class 08, never
+ * told as credentials refused (28000) [CLIENT Connecting].
+ */
+static void a_login_refused_for_now_tries_the_next_server(trl_test *test) {
+    fake refusing;
+    fake ready;
+    memset(&refusing, 0, sizeof refusing);
+    memset(&ready, 0, sizeof ready);
+    TRL_CHECK(test, fake_start(&refusing, FAKE_REFUSING, 2, NULL) && fake_start(&ready, FAKE_READY, 1, NULL));
+    char uri[PATH_BYTES * 2U];
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u,127.0.0.1:%u/?tls_mode=disable",
+               (unsigned int)refusing.port, (unsigned int)ready.port);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_OK && trl_conn_ping(conn) == TRL_OK);
+    TRL_CHECK(test, refusing.first[0] == TRL_KIND_HELLO && ready.first[0] == TRL_KIND_HELLO);
+    trl_conn_free(conn);
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u/?tls_mode=disable", (unsigned int)refusing.port);
+    conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_FAILED && trl_conn_is_lost(conn));
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08004") == 0);
+    trl_conn_free(conn);
+    fake_stop(&refusing);
+    fake_stop(&ready);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -194,6 +223,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(the_system_says_why_it_cannot_connect),
         TRL_TEST_CASE(a_unix_socket_takes_a_secret_tcp_does_not),
         TRL_TEST_CASE(a_cancel_gives_up_in_time),
+        TRL_TEST_CASE(a_login_refused_for_now_tries_the_next_server),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

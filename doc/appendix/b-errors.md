@@ -51,7 +51,8 @@ failure, and cites the rule `DESIGN`:
 | 01003 and the rest of class 01 | 0 | a warning: the completion's SQLSTATE, a condition, or a notice |
 | 01T01 | 0 | a notice: Reset or ChangeUser rolled back the transaction that was active |
 | 02000 | 100 | a query that returned no row |
-| 08006 | -919 | the server ending the connection |
+| 08004 | -919 | a login, or a ChangeUser, refused by the server: past its connection limit, of a version it does not serve, or begun as the database was opened again, when connecting again is enough; of several servers, the next is tried, and one refused so is never told as credentials refused |
+| 08006 | -919 | the server ending the connection, as of a session of a service of the server's that has since ended |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |
 | 26000 | -921 | a statement executed that is deallocated, or unknown to the session, as after a reset |
