@@ -519,6 +519,40 @@ static void a_query_failing_at_its_first_batch_gives_its_error_alone(trl_test *t
     trl_conn_free(conn);
 }
 
+/* Whether `sql` runs as a direct Query, giving at least one row. */
+static bool plan_rows(trl_conn *conn, const char *sql) {
+    trl_result *result = NULL;
+    bool given = trl_query(conn, sql, &result) == TRL_OK && trl_result_row_count(result) > 0U;
+    trl_result_free(result);
+    return given;
+}
+
+/**
+ * Verifies: [CLIENT Running statements] EXPLAIN and EXPLAIN ANALYZE, of a
+ * query and of a data change, run as a statement of no parameters gives
+ * the plan's rows, by trl_query and by trl_query_params of none; an
+ * EXPLAIN prepared is refused (SQLSTATE 42000), as the server refuses it,
+ * the connection kept.
+ */
+static void explain_runs_as_direct_sql(trl_test *test) {
+    trl_conn *conn = live_trusted(NULL);
+    TRL_CHECK(test, run(conn, "CREATE TABLE PLANNED (K INTEGER PRIMARY KEY, V INTEGER)") &&
+                        run(conn, "INSERT INTO PLANNED VALUES (1, 10), (2, 20)") && run(conn, "COMMIT"));
+    TRL_CHECK(test, plan_rows(conn, "EXPLAIN SELECT V FROM PLANNED WHERE K = 1"));
+    TRL_CHECK(test, plan_rows(conn, "EXPLAIN ANALYZE SELECT V FROM PLANNED WHERE K = 1"));
+    TRL_CHECK(test, plan_rows(conn, "EXPLAIN ANALYZE UPDATE PLANNED SET V = V + 1 WHERE K = 2"));
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_query_params(conn, "EXPLAIN SELECT V FROM PLANNED", 0U, NULL, &result) == TRL_OK &&
+                        trl_result_row_count(result) > 0U);
+    trl_result_free(result);
+    trl_statement *statement = NULL;
+    TRL_CHECK(test, trl_prepare(conn, "EXPLAIN SELECT V FROM PLANNED", &statement) == TRL_FAILED &&
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "42000") == 0 && !trl_conn_is_lost(conn));
+    trl_statement_free(statement);
+    TRL_CHECK(test, run(conn, "ROLLBACK"));
+    trl_conn_free(conn);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-statements"];
@@ -536,6 +570,7 @@ int main(int argc, char **argv) {
     trl_conn_free(owner);
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(a_query_gives_columns_and_rows),
+        TRL_TEST_CASE(explain_runs_as_direct_sql),
         TRL_TEST_CASE(a_failure_says_what_and_where),
         TRL_TEST_CASE(rows_come_a_batch_at_a_time),
         TRL_TEST_CASE(a_transaction_ends_as_asked),

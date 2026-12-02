@@ -62,7 +62,10 @@ Complete, or another statement's Complete [PROTOCOL Query 'Q']. The
 result holds the columns, every row, and the completion's SQLCODE and
 SQLSTATE, a query of no rows SQLCODE 100 and SQLSTATE 02000. It is the
 caller's, and lasts until `trl_result_free`, its values with it, whatever
-the connection does after.
+the connection does after. EXPLAIN and EXPLAIN ANALYZE, of a query or a
+data change, are direct SQL alone: `trl_query` runs them, giving the
+plan's rows, and the server refuses one prepared (SQLSTATE 42000)
+[CLIENT Running statements].
 
 `trl_query_params` runs a statement with its `?` parameters given as
 text: each value a null-ended UTF-8

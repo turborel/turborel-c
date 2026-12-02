@@ -367,6 +367,33 @@ static void transactions_escapes_and_unicode(trl_test *test) {
     odbc_close(&o);
 }
 
+/* Whether `sql`, run by SQLExecDirect, gives at least one row; its cursor closed after. */
+static bool plan_fetched(SQLHSTMT stmt, const char *sql) {
+    SQLRETURN ran = SQLExecDirect(stmt, sql_text(sql), SQL_NTS);
+    bool fetched = SQL_SUCCEEDED(ran) && SQL_SUCCEEDED(SQLFetch(stmt));
+    (void)SQLFreeStmt(stmt, SQL_CLOSE);
+    return fetched;
+}
+
+/**
+ * Verifies: [CLIENT Running statements] EXPLAIN and EXPLAIN ANALYZE, of a
+ * query and of a data change, run by SQLExecDirect with no parameter bound,
+ * giving the plan's rows; SQLPrepare of an EXPLAIN refused (SQLSTATE
+ * 42000), as the server refuses it.
+ */
+static void explain_runs_by_exec_direct(trl_test *test) {
+    odbc_opened o;
+    TRL_CHECK(test, odbc_open(&o));
+    TRL_CHECK(test, odbc_run(o.stmt, "CREATE TABLE ODBC_PLANNED (K INTEGER PRIMARY KEY, V INTEGER)") &&
+                        odbc_run(o.stmt, "INSERT INTO ODBC_PLANNED VALUES (1, 10), (2, 20)"));
+    TRL_CHECK(test, plan_fetched(o.stmt, "EXPLAIN SELECT V FROM ODBC_PLANNED WHERE K = 1"));
+    TRL_CHECK(test, plan_fetched(o.stmt, "EXPLAIN ANALYZE SELECT V FROM ODBC_PLANNED WHERE K = 1"));
+    TRL_CHECK(test, plan_fetched(o.stmt, "EXPLAIN ANALYZE UPDATE ODBC_PLANNED SET V = V + 1 WHERE K = 2"));
+    TRL_CHECK(test, SQLPrepare(o.stmt, sql_text("EXPLAIN SELECT V FROM ODBC_PLANNED"), SQL_NTS) == SQL_ERROR &&
+                        strcmp(odbc_state(SQL_HANDLE_STMT, o.stmt, NULL), "42000") == 0);
+    odbc_close(&o);
+}
+
 int main(int argc, char **argv) {
     bool skip = false;
     if (!odbc_start("live-odbc", &skip)) {
@@ -381,6 +408,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(the_catalog_functions_list_what_there_is),
         TRL_TEST_CASE(the_catalog_functions_list_keys_and_types),
         TRL_TEST_CASE(transactions_escapes_and_unicode),
+        TRL_TEST_CASE(explain_runs_by_exec_direct),
     };
     int run_result = trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
     odbc_stop();
