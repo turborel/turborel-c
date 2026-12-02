@@ -61,10 +61,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 257 |
+| The protocol | 258 |
 | The client library | 95 |
-| Settings, pipelines and pools | 82 |
-| All but the standard API | 434 |
+| Settings, pipelines and pools | 84 |
+| All but the standard API | 437 |
 
 ---
 
@@ -282,6 +282,7 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-OPEN-6 | Ready at login never compressed; compression begins after it | `[PROTOCOL Opening a connection]` | done |
 | P-OPEN-7 | A version other than 1 refused (SQLSTATE 08004) | `[PROTOCOL Opening a connection]` | done |
 | P-OPEN-8 | A user name not an identifier, or a mechanism not served, refused before any exchange (SQLSTATE 28000) | `[PROTOCOL Opening a connection]` | done |
+| P-OPEN-9 | Refused for good, SQLSTATE 08T01 and SQLCODE -919, by an Error before Hello is read, or in reply to it, given as the server said it; the first frame read even when Hello cannot be written | `[PROTOCOL Opening a connection]` | done |
 
 ### Mechanisms
 
@@ -863,6 +864,7 @@ From `doc/client/02-library-connections.md`, Settings, Pipelines and Pools.
 | C-HOSTS-6 | `target=read-only`, a replica that follows its group | `[CLIENT Several servers]` | done |
 | C-HOSTS-7 | The role told by SERVER_READ_ONLY; of a server that does not tell it, read from INFORMATION_SCHEMA.REPLICAS | `[CLIENT Several servers]` | done |
 | C-HOSTS-8 | The role a connection's session sees | `[CLIENT Several servers]` | done |
+| C-HOSTS-9 | A server refusing for good (SQLSTATE 08T01) ends the connect with its own failure, never tried again and no other server tried | `[CLIENT Several servers]` | done |
 
 ### TLS by mode
 
@@ -911,6 +913,7 @@ From `doc/client/02-library-connections.md`, Settings, Pipelines and Pools.
 | C-POOL-16 | Get fails with SQLSTATE 08001 if none comes back within `wait`, or with the failure of making one | `[CLIENT Pools]` | done |
 | C-POOL-17 | A pool made of settings, or of anything that makes a connection | `[CLIENT Pools]` | done |
 | C-POOL-18 | No thread started by the pool; each wait the waiter's own | `[CLIENT Pools]` | done |
+| C-POOL-19 | A get whose new connection is refused for good (SQLSTATE 08T01) fails with that failure after one attempt | `[CLIENT Pools]` | done |
 
 ### The SCRAM key cache
 

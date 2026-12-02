@@ -2,7 +2,7 @@
  * @file fake.h
  * @brief A server of a test's own over a real socket, on a thread of its
  * own: it answers a login with Ready, or never answers, or closes at
- * once, or answers late, and takes a Cancel.
+ * once, or answers late, or refuses for good, and takes a Cancel.
  */
 #ifndef TRL_TEST_NET_FAKE_H
 #define TRL_TEST_NET_FAKE_H
@@ -32,7 +32,14 @@ typedef enum fake_mode {
     FAKE_READY_SLOW,
     /** @brief Reads Hello, refuses it as the database is opened again (SQLSTATE 08004), and closes. */
     FAKE_REFUSING,
+    /** @brief Refuses for good (SQLSTATE 08T01) at once, reading nothing first, then reads to the end. */
+    FAKE_HELD,
+    /** @brief Reads Hello, refuses it for good (SQLSTATE 08T01), then reads to the end. */
+    FAKE_HELD_AT_HELLO,
 } fake_mode;
+
+/** @brief The message a fake that refuses for good gives. */
+#define FAKE_HELD_MESSAGE "the database is held: the account is suspended, call support"
 
 /** @brief A fake server. */
 typedef struct fake {
@@ -46,6 +53,8 @@ typedef struct fake {
     char path[FAKE_PATH_BYTES];
     /** @brief How many connections it takes before it ends. */
     int connections;
+    /** @brief How many it has accepted. */
+    int accepted;
     /** @brief The kinds of the first message of each, in order. */
     uint8_t first[4];
     /** @brief The first Hello's body, as much as it holds. */

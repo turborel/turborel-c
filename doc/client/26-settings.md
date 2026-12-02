@@ -180,7 +180,10 @@ connect timeout [CLIENT Several servers]. A server reached, logged in to
 and of the role `target` asks is kept; one that cannot be reached,
 refuses the user, refuses the login for now (SQLSTATE 08004, as while
 its database is opened again), or is of another role is left, and the
-next tried. A
+next tried. A server that refuses for good (SQLSTATE 08T01, as of a
+database held) ends the connect at once with its own failure, its
+message as the server gave it, and neither it nor any other server is
+tried again; a pool's get fails so too. A
 password is proved by SCRAM-SHA-256, its channel bound as
 `channel_binding` says, its keys kept in the settings' cache; with none,
 the certificate `tls_certificate` names is presented; else the user is

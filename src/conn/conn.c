@@ -175,9 +175,35 @@ static bool ready(trl_conn *conn, const trl_reply *reply, size_t compress_from) 
     return true;
 }
 
+/* Sends Hello. A server may refuse a connection before it reads Hello,
+   by an Error sent at once, and close [PROTOCOL Opening a connection],
+   so a write that fails is followed by reading the server's first frame.
+   An Error there is the failure, as the server gave it, else the write's. */
+static bool hello_sent(trl_conn *conn, const char *user, trl_mechanism *mechanism, const trl_conn_options *options) {
+    if (send_hello(conn, user, mechanism, options)) {
+        return true;
+    }
+    if (!conn->lost) {
+        return false;
+    }
+    trl_failure written;
+    trl_failure_init(&written);
+    trl_failure_copy(&written, &conn->failure);
+    conn->lost = false;
+    trl_reply reply;
+    if (trl_conn_receive(conn, &reply) && reply.kind == TRL_KIND_ERROR) {
+        trl_failure_from_wire(&conn->failure, &reply.as.error);
+    } else {
+        trl_failure_copy(&conn->failure, &written);
+    }
+    trl_failure_clear(&written);
+    trl_conn_lose(conn, &conn->failure);
+    return false;
+}
+
 /* Logs in: Hello, then each Challenge answered, until Ready or Error. */
 static bool log_in(trl_conn *conn, const char *user, trl_mechanism *mechanism, const trl_conn_options *options) {
-    if (!send_hello(conn, user, mechanism, options)) {
+    if (!hello_sent(conn, user, mechanism, options)) {
         return false;
     }
     for (;;) {

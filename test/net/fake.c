@@ -181,8 +181,27 @@ static void refuse(const peer *p) {
     script_free(&s);
 }
 
+/* Refuses a connection for good, as a server whose database is held
+   refuses it, before it reads Hello or in reply to it, with SQLSTATE
+   08T01, then waits for the client to close. */
+static void hold(fake *f, int i, const peer *p) {
+    if (f->mode == FAKE_HELD_AT_HELLO) {
+        f->first[i] = read_frame(f, p);
+    }
+    script s;
+    script_init(&s, NULL, NULL);
+    script_error(&s, -919, "08T01", FAKE_HELD_MESSAGE, NULL);
+    put(p, s.to_client.data, s.to_client.length);
+    script_free(&s);
+    drain(p);
+}
+
 /* Takes one connection as the mode says. */
 static void take(fake *f, int i, peer *p) {
+    if (f->mode == FAKE_HELD || f->mode == FAKE_HELD_AT_HELLO) {
+        hold(f, i, p);
+        return;
+    }
     if (f->mode == FAKE_REFUSING) {
         f->first[i] = read_frame(f, p);
         refuse(p);
@@ -214,6 +233,7 @@ static void *serve(void *argument) {
         if (p.fd < 0) {
             break;
         }
+        ++f->accepted;
         if (secure(f, &p)) {
             take(f, i, &p);
         }

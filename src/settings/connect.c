@@ -6,6 +6,9 @@
  * resolves to in turn, every step within the connect timeout. A server
  * reached, logged in to and of the role asked is kept; another is left
  * and the next tried. No server kept, the failure says why each was not.
+ * A server that refuses with SQLSTATE 08T01, not to be tried again, ends
+ * the connect at once with its own failure
+ * [PROTOCOL Opening a connection].
  * TLS is used as the settings' mode says [CLIENT TLS by mode].
  */
 #include "auth/crypto.h"
@@ -38,6 +41,10 @@
 #define TRL_APPLICATION "application"
 /* The octets of an SQLSTATE's class. */
 #define TRL_CLASS_BYTES 2U
+/* The SQLSTATE of a server that refuses a connection and asks that it not
+   be tried again, there or at another server
+   [PROTOCOL Opening a connection]. */
+#define TRL_SQLSTATE_REFUSED_FOR_GOOD "08T01"
 
 void trl_shuffle(size_t *order, size_t count, uint64_t seed) {
     uint64_t state = seed;
@@ -62,11 +69,13 @@ static uint64_t seed(void) {
 }
 
 /* Why each server was not kept: the reasons, the last failure, and the
-   one failure of a connection that tried one server. */
+   one failure of a connection that tried one server; whether the last
+   refused for good, so no other is tried. */
 typedef struct tried {
     trl_buffer reasons;
     size_t count;
     trl_failure last;
+    bool for_good;
 } tried;
 
 /* Notes that the server at `at` was not kept, and why. */
@@ -78,12 +87,14 @@ static void note(tried *t, const char *at, const trl_failure *failure) {
     trl_put_text(&t->reasons, ": ");
     trl_put_text(&t->reasons, trl_failure_message(failure));
     trl_failure_copy(&t->last, failure);
+    t->for_good = strcmp(trl_failure_sqlstate(failure), TRL_SQLSTATE_REFUSED_FOR_GOOD) == 0;
     ++t->count;
 }
 
-/* The failure of a connection none tried gave, into `out`. */
+/* The failure of a connection none tried gave, into `out`, which of one
+   server tried, or of one that refused for good, is that server's own. */
 static void none_kept(tried *t, trl_failure *out) {
-    if (t->count == 1U) {
+    if (t->count == 1U || t->for_good) {
         trl_failure_copy(out, &t->last);
         return;
     }
@@ -372,7 +383,7 @@ static trl_conn *at_host(attempt *a, size_t host) {
         return NULL;
     }
     trl_conn *conn = NULL;
-    for (size_t i = 0U; conn == NULL && i < count; ++i) {
+    for (size_t i = 0U; conn == NULL && !a->tried.for_good && i < count; ++i) {
         conn = at_address(a, host, &addresses[i]);
     }
     free(addresses);
@@ -401,7 +412,7 @@ static trl_conn *each_host(attempt *a, size_t *order) {
         trl_shuffle(order, count, seed());
     }
     trl_conn *conn = NULL;
-    for (size_t i = 0U; conn == NULL && i < count; ++i) {
+    for (size_t i = 0U; conn == NULL && !a->tried.for_good && i < count; ++i) {
         conn = at_host(a, order[i]);
     }
     return conn;
