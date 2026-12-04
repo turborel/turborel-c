@@ -19,6 +19,7 @@
 #include "net/tls.h"
 #include "net/transport.h"
 #include "settings/settings.h"
+#include "sync.h"
 #include "turborel/turborel.h"
 
 #include <stdbool.h>
@@ -38,8 +39,12 @@
 #define TRL_APPLICATION "application"
 /* The octets of an SQLSTATE's class. */
 #define TRL_CLASS_BYTES 2U
-/* The SQLSTATE of a refusal not to be retried [PROTOCOL A refusal not to be retried]. */
+/* The SQLSTATE of a refusal not to be retried [PROTOCOL A refusal not to be retried],
+   and of one while the database is opened again, to be made again once it is open. */
 #define TRL_SQLSTATE_HELD "08T01"
+#define TRL_SQLSTATE_REOPENING "08T02"
+/* How much each wait before a round made again grows on the one before. */
+#define TRL_WAIT_GROWTH 2U
 
 void trl_shuffle(size_t *order, size_t count, uint64_t seed) {
     uint64_t state = seed;
@@ -71,6 +76,7 @@ typedef struct tried {
     size_t count;
     trl_failure last;
     bool held;
+    bool reopening;
 } tried;
 
 /* Notes that the server at `at` was not kept, and why. */
@@ -85,6 +91,15 @@ static void note(tried *t, const char *at, const trl_failure *failure) {
     ++t->count;
     /* 08T01 is given as the server told it, and no other server tried. */
     t->held = strcmp(trl_failure_sqlstate(failure), TRL_SQLSTATE_HELD) == 0;
+    t->reopening = t->reopening || strcmp(trl_failure_sqlstate(failure), TRL_SQLSTATE_REOPENING) == 0;
+}
+
+/* Forgets a round's reasons, as the next round begins. */
+static void tried_again(tried *t) {
+    t->reasons.length = 0U;
+    t->count = 0U;
+    t->held = false;
+    t->reopening = false;
 }
 
 /* The failure of a connection none tried gave, into `out`. */
@@ -437,6 +452,42 @@ static trl_conn *each_host(attempt *a, size_t *order) {
     return conn;
 }
 
+/* The wait after a round that took `took` milliseconds and a wait of
+   `before`: the longer of twice the one before and the round's time, a
+   millisecond at least, as a round may take less on this clock. */
+static uint64_t next_wait(uint64_t before, uint64_t took) {
+    uint64_t doubled = before * TRL_WAIT_GROWTH;
+    uint64_t longer = doubled > took ? doubled : took;
+    return longer > 0U ? longer : 1U;
+}
+
+/* Rounds of the hosts in the settings' order, each as each_host() makes
+   one: a round that kept none, one of its hosts refusing as its database
+   is opened again (08T02), is made again after a wait, each the longer of
+   twice the one before and the time the round took, while it ends within
+   the connect timeout from the first round's start, as turborel-client's
+   failover/again.rs does; with no connect timeout, none is made again
+   [CLIENT Several servers]. */
+static trl_conn *rounds(attempt *a, size_t *order) {
+    uint64_t began = trl_now_ms();
+    uint64_t wait = 0U;
+    uint64_t limit = a->settings->connect_ms;
+    for (;;) {
+        uint64_t round = trl_now_ms();
+        tried_again(&a->tried);
+        trl_conn *conn = each_host(a, order);
+        if (conn != NULL || a->tried.held || !a->tried.reopening || limit == 0U) {
+            return conn;
+        }
+        uint64_t took = trl_now_ms() - round;
+        wait = next_wait(wait, took);
+        if ((trl_now_ms() - began) + wait >= limit) {
+            return NULL;
+        }
+        trl_sleep_ms(wait);
+    }
+}
+
 trl_status trl_settings_connect(const trl_settings *settings, trl_conn **out) {
     if (out != NULL) {
         *out = NULL;
@@ -456,7 +507,7 @@ trl_status trl_settings_connect(const trl_settings *settings, trl_conn **out) {
     if (order == NULL || options_of(settings, &a.options) != TRL_OK) {
         trl_failure_no_memory(&why);
     } else if (tls_made(settings, &a.tls, &why)) {
-        conn = each_host(&a, order);
+        conn = rounds(&a, order);
         if (conn == NULL) {
             none_kept(&a.tried, &why);
         }

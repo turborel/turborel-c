@@ -188,6 +188,13 @@ its database is opened again), or is of another role is left, and the
 next tried. One that refuses as its database is held REFUSED (SQLSTATE
 08T01) ends the connecting at once, its refusal given as the server
 told it, and no server after it is tried [CLIENT Several servers]. A
+round of the hosts that kept none, one refusing as its database is
+opened again in place (SQLSTATE 08T02), as a replica's node starts, is
+deposed or takes over, is made again after a wait: each wait the longer
+of twice the one before and the time the round took, a millisecond at
+least, while it ends within the connect timeout from the first round's
+start; with `connect_timeout=0` no round is made again, the refusal
+given. A
 password is proved by SCRAM-SHA-256, its channel bound as
 `channel_binding` says, its keys kept in the settings' cache; with none,
 the certificate held in memory by `trl_settings_present_pem` is

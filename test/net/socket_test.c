@@ -9,6 +9,7 @@
 #include "fake.h"
 #include "format.h"
 #include "harness.h"
+#include "sync.h"
 #include "turborel/turborel.h"
 
 #include <stdbool.h>
@@ -315,6 +316,53 @@ static void a_fatal_error_ends_the_requests_behind_it(trl_test *test) {
     fake_stop(&f);
 }
 
+/* Connects by trust to the fake at `port`, of the connect timeout `seconds`; the milliseconds it took into `took`. */
+static trl_conn *timed_connect(uint16_t port, unsigned int seconds, uint64_t *took) {
+    char uri[PATH_BYTES * 2U];
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u/?tls_mode=disable&connect_timeout=%u", (unsigned int)port,
+               seconds);
+    uint64_t before = trl_now_ms();
+    trl_conn *conn = NULL;
+    (void)trl_connect_uri(uri, &conn);
+    *took = trl_now_ms() - before;
+    return conn;
+}
+
+/**
+ * Verifies: [CLIENT Several servers] a round of the hosts that kept none,
+ * one refusing as its database is opened again (SQLSTATE 08T02), is made
+ * again after a wait, the waits doubling, until the server takes the
+ * login; with no connect timeout, none is made again, the refusal given;
+ * past the connect timeout, the rounds end within it, the refusal given
+ * [PROTOCOL Errors and notices].
+ */
+static void a_reopening_server_is_tried_again(trl_test *test) {
+    fake f;
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_REOPENING, 4, NULL));
+    uint64_t took = 0U;
+    trl_conn *conn = timed_connect(f.port, 30U, &took);
+    TRL_CHECK(test, !trl_conn_is_lost(conn) && trl_conn_ping(conn) == TRL_OK && took < 5000U);
+    trl_conn_free(conn);
+    fake_stop(&f);
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_REOPENING, 2, NULL));
+    conn = timed_connect(f.port, 0U, &took);
+    TRL_CHECK(test, trl_conn_is_lost(conn) && strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08T02") == 0);
+    trl_conn_free(conn);
+    conn = timed_connect(f.port, 1U, &took);
+    TRL_CHECK(test, conn != NULL && !trl_conn_is_lost(conn));
+    trl_conn_free(conn);
+    fake_stop(&f);
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_REOPENING, 1000, NULL));
+    conn = timed_connect(f.port, 1U, &took);
+    TRL_CHECK(test, trl_conn_is_lost(conn) && strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08T02") == 0 &&
+                        took <= 1500U);
+    trl_conn_free(conn);
+    fake_stop(&f);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -326,6 +374,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_refusal_not_to_be_retried_tries_no_next_server),
         TRL_TEST_CASE(a_server_of_tls_alone_refuses_a_client_in_the_clear),
         TRL_TEST_CASE(a_fatal_error_ends_the_requests_behind_it),
+        TRL_TEST_CASE(a_reopening_server_is_tried_again),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

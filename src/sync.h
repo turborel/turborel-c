@@ -61,4 +61,7 @@ void trl_wait_wake(trl_wait *wait);
 /** @brief Milliseconds of a clock that only moves on, from some time of its own. */
 uint64_t trl_now_ms(void);
 
+/** @brief Waits `ms` milliseconds, the whole of them though a signal comes. */
+void trl_sleep_ms(uint64_t ms);
+
 #endif

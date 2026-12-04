@@ -42,6 +42,9 @@ typedef enum fake_mode {
     /** @brief As FAKE_READY, but its first Query is answered by an Error that fails the connection (08006), and it
        closes. */
     FAKE_FAILING,
+    /** @brief Refuses each login but its last connection's as its database is opened again (08T02), then as FAKE_READY.
+     */
+    FAKE_REOPENING,
 } fake_mode;
 
 /** @brief A fake server. */

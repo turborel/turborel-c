@@ -234,15 +234,21 @@ static void take(fake *f, int i, peer *p) {
         last_error(p, "08004", "this server takes TCP connections over TLS only");
         return;
     }
+    size_t at = (size_t)i < sizeof f->first ? (size_t)i : sizeof f->first - 1U;
+    if (f->mode == FAKE_REOPENING && i + 1 < f->connections) {
+        f->first[at] = read_frame(f, p);
+        last_error(p, "08T02", "the database is opened again: connect again once it is open");
+        return;
+    }
     if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD) {
-        f->first[i] = read_frame(f, p);
+        f->first[at] = read_frame(f, p);
         refuse(p, f->mode == FAKE_HELD);
         return;
     }
     if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW ||
-        f->mode == FAKE_FAILING) {
+        f->mode == FAKE_FAILING || f->mode == FAKE_REOPENING) {
         uint8_t kind = read_frame(f, p);
-        f->first[i] = kind;
+        f->first[at] = kind;
         if (kind == TRL_KIND_HELLO) {
             answer(f, p);
         } else if (f->mode == FAKE_READY_HOLDING) {

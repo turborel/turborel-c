@@ -54,6 +54,7 @@ failure, and cites the rule `DESIGN`:
 | 02000 | 100 | a query that returned no row |
 | 08004 | -919 | a login, or a ChangeUser, refused by the server: past its connection limit, before Hello, of a version it does not serve, or begun as the database was opened again, when connecting again is enough; of several servers, the next is tried, and one refused so is never told as credentials refused |
 | 08006 | -919 | the server ending the connection, as of a session of a service of the server's that has since ended |
+| 08T02 | -919 | a login refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; it passes once the database is open, and connecting by settings makes its round of the hosts again, as [Settings](../client/26-settings.md) says |
 | 08T01 | -919 | a login, or a session's next request, refused while the database is held REFUSED, its message the operator's; given whole, never retried, and no next server tried |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |

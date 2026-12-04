@@ -163,6 +163,10 @@ random for each connection; a name at each address it resolves to, each
 step within the connect timeout. One that cannot be reached, refuses
 the user, or is not of the role asked is passed for the next; with none
 kept, the failure names each address and why [CLIENT Several servers].
+A server whose database is opened again in place, as a replica's node
+starts or takes over, refuses for a moment with SQLSTATE 08T02; the
+round of the hosts is then made again, after waits that double, within
+the connect timeout.
 `target` asks for a role: `read-write` keeps a server alone or its
 group's primary, `read-only` a replica. `trl_conn_role` gives the role a
 connection's session sees:

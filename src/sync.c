@@ -67,6 +67,14 @@ uint64_t trl_now_ms(void) {
     return (uint64_t)GetTickCount64();
 }
 
+void trl_sleep_ms(uint64_t ms) {
+    for (uint64_t left = ms; left > 0U;) {
+        DWORD now = left > (uint64_t)INFINITE - 1U ? INFINITE - 1U : (DWORD)left;
+        Sleep(now);
+        left -= now;
+    }
+}
+
 #else
 
 bool trl_lock_init(trl_lock *lock) {
@@ -135,6 +143,12 @@ uint64_t trl_now_ms(void) {
     struct timespec now;
     (void)clock_gettime(CLOCK_MONOTONIC, &now);
     return ((uint64_t)now.tv_sec * TRL_MS_SECOND) + (uint64_t)(now.tv_nsec / TRL_NS_MS);
+}
+
+void trl_sleep_ms(uint64_t ms) {
+    struct timespec left = {(time_t)(ms / TRL_MS_SECOND), (long)(ms % TRL_MS_SECOND) * TRL_NS_MS};
+    while (nanosleep(&left, &left) != 0 && errno == EINTR) {
+    }
 }
 
 #endif
