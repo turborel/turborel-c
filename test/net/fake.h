@@ -32,6 +32,8 @@ typedef enum fake_mode {
     FAKE_READY_SLOW,
     /** @brief Reads Hello, refuses it as the database is opened again (SQLSTATE 08004), and closes. */
     FAKE_REFUSING,
+    /** @brief Reads Hello, refuses it as the database is held REFUSED (SQLSTATE 08T01), and closes. */
+    FAKE_HELD,
 } fake_mode;
 
 /** @brief A fake server. */

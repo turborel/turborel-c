@@ -41,6 +41,10 @@ static const char *const names[TRL_SETTING_COUNT] = {
     TRL_SETTING_TLS_CERTIFICATE,
     TRL_SETTING_TLS_KEY,
     TRL_SETTING_SERVER_NAME,
+    TRL_SETTING_TLS_LEAST_VERSION,
+    TRL_SETTING_TLS_KEY_EXCHANGE,
+    TRL_SETTING_DATABASE,
+    TRL_SETTING_ROLE,
 };
 
 /* The environment's variables, each the setting it gives. */
@@ -58,6 +62,8 @@ static const struct {
     {"TURBOREL_SERVICE", TRL_KEY_SERVICE},
     {"TURBOREL_SERVICE_FILE", TRL_KEY_SERVICE_FILE},
     {"TURBOREL_PASSFILE", TRL_KEY_PASSFILE},
+    {"TURBOREL_DATABASE", TRL_KEY_DATABASE},
+    {"TURBOREL_ROLE", TRL_KEY_ROLE},
 };
 
 /* The SQLSTATE of a client unable to connect. */
@@ -301,14 +307,18 @@ static bool uri_read(trl_options *options, const char *uri) {
     size_t before = question == NULL ? strlen(rest) : (size_t)(question - rest);
     const char *slash = memchr(rest, '/', before);
     size_t authority = slash == NULL ? before : (size_t)(slash - rest);
-    if (slash != NULL && before - authority > 1U) {
+    size_t path = slash == NULL ? 0U : before - authority - 1U;
+    if (path > 0U && memchr(slash + 1, '/', path) != NULL) {
         char message[TRL_FAILURE_MESSAGE_BYTES];
-        trl_format(message, sizeof message, "a connection URI names no database, so has no path, not /%.*s",
-                   (int)(before - authority - 1U), slash + 1);
+        trl_format(message, sizeof message, "a connection URI's path names one database, not /%.*s", (int)path,
+                   slash + 1);
         trl_settings_unable(&options->failure, message);
         return false;
     }
-    return authority_set(options, rest, authority) && query_set(options, question == NULL ? "" : question + 1);
+    /* The path names the database, as the setting does; empty, or / alone, names none. */
+    return authority_set(options, rest, authority) &&
+           (path == 0U || set_decoded(options, TRL_SETTING_DATABASE, strlen(TRL_SETTING_DATABASE), slash + 1, path)) &&
+           query_set(options, question == NULL ? "" : question + 1);
 }
 
 trl_status trl_options_from_uri(const char *uri, trl_options **out) {

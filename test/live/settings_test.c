@@ -342,6 +342,49 @@ static void prefer_falls_back_to_plain_tcp(trl_test *test) {
     TRL_CHECK(test, p.accepted == 2);
 }
 
+/* The text of the file at `path`, into `out` of `capacity`; its length, 0 if it cannot be read. */
+static size_t text_of_file(const char *path, char *out, size_t capacity) {
+    FILE *file = fopen(path, "rb");
+    size_t length = file == NULL ? 0U : fread(out, 1U, capacity - 1U, file);
+    if (file != NULL) {
+        (void)fclose(file);
+    }
+    out[length] = '\0';
+    return length;
+}
+
+/**
+ * Verifies: [CLIENT Connecting] a client certificate and key held in
+ * memory presented in place of files, proving the user, and replaced for
+ * the connections made after, text that is none failing them; over TLS 1.3
+ * alone, the key exchange `tls_key_exchange` names, `tls_least_version` 1.2
+ * taken too [CLIENT Where settings come from].
+ */
+static void a_certificate_in_memory_and_key_exchange(trl_test *test) {
+    char query[URI_BYTES];
+    trl_format(query, sizeof query,
+               "tls_mode=verify-full&tls_roots=%s&tls_key_exchange=SECP384R1,X25519&tls_least_version=1.2",
+               live_path("ca.pem"));
+    trl_settings *settings = NULL;
+    TRL_CHECK(test, live_signs_in_by_certificate() &&
+                        trl_settings_from_uri(uri_of("localhost:17438", query), &settings) == TRL_OK);
+    static char chain[8192];
+    static char key[8192];
+    size_t chain_length = text_of_file(live_path("client.pem"), chain, sizeof chain);
+    size_t key_length = text_of_file(live_path("client.key"), key, sizeof key);
+    TRL_CHECK(test, trl_settings_present_pem(settings, "not a certificate", 17U, key, key_length) == TRL_OK);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_settings_connect(settings, &conn) == TRL_FAILED);
+    trl_conn_free(conn);
+    conn = NULL;
+    TRL_CHECK(test, trl_settings_present_pem(settings, chain, chain_length, key, key_length) == TRL_OK &&
+                        trl_settings_connect(settings, &conn) == TRL_OK &&
+                        strcmp(trl_conn_authorization(conn), "ANN") == 0);
+    trl_conn_free(conn);
+    TRL_CHECK(test, trl_settings_present_pem(NULL, chain, chain_length, key, key_length) == TRL_INVALID_ARGUMENT);
+    trl_settings_free(settings);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-settings"];
@@ -360,6 +403,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(tls_by_mode),
         TRL_TEST_CASE(scram_by_password_file),
         TRL_TEST_CASE(a_certificate_and_a_socket),
+        TRL_TEST_CASE(a_certificate_in_memory_and_key_exchange),
         TRL_TEST_CASE(prefer_falls_back_to_plain_tcp),
     };
     int result = trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));

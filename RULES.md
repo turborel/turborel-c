@@ -422,8 +422,8 @@ heading of the section that says it, as printed:
 - `[PROTOCOL <heading>]`, a heading of The Native Protocol,
   `doc/client/05-protocol.md`, as `[PROTOCOL Frames]`;
 - `[CLIENT <heading>]`, a heading of The Client Library,
-  `doc/client/02-library.md`, or of Settings, Pipelines and Pools,
-  `doc/client/02-library-connections.md`, which share no heading, as
+  `doc/client/03-library.md`, or of Connection Settings, Pipelines and Pools,
+  `doc/client/04-library-connections.md`, which share no heading, as
   `[CLIENT Pipelines]`;
 - `[DESIGN] D<n>`, a decision of this file;
 - `[TOOL] R-<id>`, a rule the checks tool holds, for the tool's own
@@ -784,8 +784,8 @@ R-SAFE-5.
 
 - Turborel, `doc/client/05-protocol.md`, *The Native Protocol*,
   version 1: the requirements of the codec and every message.
-- Turborel, `doc/client/02-library.md`, *The Client Library*, and
-  `doc/client/02-library-connections.md`, *Settings, Pipelines and
+- Turborel, `doc/client/03-library.md`, *The Client Library*, and
+  `doc/client/04-library-connections.md`, *Settings, Pipelines and
   Pools*, and the crates turborel-client and turborel-protocol: the
   features to match, and the reference where the spec is silent or
   differs.

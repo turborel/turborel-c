@@ -492,7 +492,7 @@ handler keeps notices again.
 
 ### NAME
 
-`trl_conn_reset`, `trl_conn_change_user`,
+`trl_conn_reset`, `trl_conn_change_user`, `trl_conn_change_user_role`,
 `trl_conn_set_query_attributes`: a session renewed, made another
 user's, or its statements given attributes.
 
@@ -501,6 +501,8 @@ user's, or its statements given attributes.
 ```c
 trl_status trl_conn_reset(trl_conn *conn);
 trl_status trl_conn_change_user(trl_conn *conn, const char *user, trl_mechanism *mechanism);
+trl_status trl_conn_change_user_role(trl_conn *conn, const char *user, trl_mechanism *mechanism,
+                                     const char *role);
 trl_status trl_conn_set_query_attributes(trl_conn *conn, const char *const *names, const char *const *values,
                                          size_t count);
 ```
@@ -518,7 +520,12 @@ bytes, then answers each Challenge as a login does. Accepted, the
 session is renewed as by Reset, under a new cancel key, and Ready tells
 the new authorization; refused, the connection fails
 [PROTOCOL ChangeUser 'U']. It needs `change-user`. The mechanism serves
-one exchange at a time, as at login.
+one exchange at a time, as at login. The new session begins with the
+new user's default role, not the role the connection signed in with;
+`trl_conn_change_user_role` names a role for it, set as SET ROLE of it
+would, in tail 22, with `role` granted too *(extension)*, and a Reset
+after sets that role again. A Reset or a ChangeUser that passes over the
+user's default role, granted no more, tells it by a Notice of 01T03.
 
 `trl_conn_set_query_attributes` sets the attributes every later Query
 and Execute carries in tail 1, with `query-attributes`, until it is
@@ -532,7 +539,8 @@ called again; a count of 0 clears them, needing nothing granted
 of attributes past their bounds: more than 32, a name empty or longer
 than 64 bytes, a value longer than 1024, or either not UTF-8
 [PROTOCOL The tail]. ChangeUser refused fails with the server's Error,
-of class 28, and loses the connection.
+of class 28, or 0P000 of a role that is none or not granted, and loses
+the connection.
 
 ### EXAMPLES
 

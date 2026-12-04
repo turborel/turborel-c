@@ -179,10 +179,34 @@ trl_status trl_conn_options_timeouts(trl_conn_options *options, uint32_t connect
     return TRL_OK;
 }
 
+/* Replaces `*kept` by a copy of `name`, or by none if it is null or empty. */
+static trl_status named(char **kept, const char *name) {
+    char *copy = NULL;
+    if (name != NULL && name[0] != '\0') {
+        copy = copy_of(name);
+        if (copy == NULL) {
+            return TRL_NO_MEMORY;
+        }
+    }
+    free(*kept);
+    *kept = copy;
+    return TRL_OK;
+}
+
+trl_status trl_conn_options_database(trl_conn_options *options, const char *database) {
+    return options == NULL ? TRL_INVALID_ARGUMENT : named(&options->database, database);
+}
+
+trl_status trl_conn_options_role(trl_conn_options *options, const char *role) {
+    return options == NULL ? TRL_INVALID_ARGUMENT : named(&options->role, role);
+}
+
 void trl_conn_options_free(trl_conn_options *options) {
     if (options == NULL) {
         return;
     }
+    free(options->database);
+    free(options->role);
     (void)trl_conn_options_ask_none(options);
     for (size_t i = 0U; i < options->attribute_count; ++i) {
         free(options->names[i]);

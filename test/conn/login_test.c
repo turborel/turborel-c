@@ -29,6 +29,17 @@ static void trusting(script *s, uint8_t kind, trl_slice body) {
     }
 }
 
+/* A server trusting the user, which tells, before Ready, that the
+   user's default role was passed over. */
+static void passing_over_the_role(script *s, uint8_t kind, trl_slice body) {
+    (void)body;
+    static const char *const granted[] = {TRL_CAPABILITY_NOTICES};
+    if (kind == TRL_KIND_HELLO) {
+        script_notice(s, "01T03", "the default role CLERK is granted no more, and was passed over");
+        script_ready(s, "ANN", granted, 1U);
+    }
+}
+
 /* A server trusting the user and granting a name the protocol does not
    have, and others twice and out of order. */
 static void granting_oddly(script *s, uint8_t kind, trl_slice body) {
@@ -280,11 +291,51 @@ static void null_arguments_are_refused(trl_test *test) {
     trl_mechanism_free(trust);
 }
 
+/**
+ * Verifies: [PROTOCOL Opening a connection] a Notice before Ready, the
+ * user's default role passed over (01T03), kept as a notice of the
+ * session; a Hello that cannot be written, as a server that refused
+ * before it closed, read past for the one frame it may have sent, an
+ * Error there the failure, else the failure to write
+ * [PROTOCOL A refusal before Hello] [PROTOCOL Errors and notices].
+ */
+static void before_ready_and_before_hello(trl_test *test) {
+    script s;
+    script_init(&s, passing_over_the_role, NULL);
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, script_connect(&s, trust, NULL, &conn) == TRL_OK && trl_conn_notice_count(conn) == 1U &&
+                        strcmp(trl_failure_sqlstate(trl_conn_notice_at(conn, 0U)), "01T03") == 0);
+    trl_conn_free(conn);
+    script_free(&s);
+    script_init(&s, NULL, NULL);
+    script_error(&s, -919, "08004", "the server takes no more connections", NULL);
+    s.fail_writes = true;
+    TRL_CHECK(test,
+              script_connect(&s, trust, NULL, &conn) == TRL_FAILED && trl_conn_is_lost(conn) &&
+                  strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08004") == 0 &&
+                  strcmp(trl_failure_message(trl_conn_failure(conn)), "the server takes no more connections") == 0);
+    trl_conn_free(conn);
+    script_free(&s);
+    script_init(&s, NULL, NULL);
+    s.fail_writes = true;
+    TRL_CHECK(test, script_connect(&s, trust, NULL, &conn) == TRL_FAILED && trl_conn_is_lost(conn) &&
+                        strncmp(trl_failure_message(trl_conn_failure(conn)), "cannot send", 11U) == 0);
+    trl_conn_free(conn);
+    script_free(&s);
+    trl_mechanism_free(trust);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(a_trusted_login_keeps_what_ready_told),     TRL_TEST_CASE(granted_capabilities_are_the_known),
-        TRL_TEST_CASE(a_refusal_or_a_reply_out_of_turn_fails),    TRL_TEST_CASE(scram_logs_in_and_keeps_its_keys),
-        TRL_TEST_CASE(scram_is_refused_unless_the_server_proves), TRL_TEST_CASE(null_arguments_are_refused),
+        TRL_TEST_CASE(a_trusted_login_keeps_what_ready_told),
+        TRL_TEST_CASE(granted_capabilities_are_the_known),
+        TRL_TEST_CASE(before_ready_and_before_hello),
+        TRL_TEST_CASE(a_refusal_or_a_reply_out_of_turn_fails),
+        TRL_TEST_CASE(scram_logs_in_and_keeps_its_keys),
+        TRL_TEST_CASE(scram_is_refused_unless_the_server_proves),
+        TRL_TEST_CASE(null_arguments_are_refused),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

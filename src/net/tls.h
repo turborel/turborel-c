@@ -48,6 +48,9 @@ typedef enum trl_tls_checks {
 /** @brief Says how the server's certificate is checked; of settings no target holds yet. */
 void trl_tls_set_checks(trl_tls *tls, trl_tls_checks checks);
 
+/** @brief Whether `list` names, by commas, 1 to 16 key exchange groups the protocol's settings know. */
+bool trl_tls_groups_known(const char *list);
+
 /**
  * @brief Keeps the settings to TLS 1.2 at most, as a server of TLS 1.2
  * alone would; for the tests of SCRAM's binding over TLS 1.2.

@@ -216,6 +216,42 @@ static void a_login_refused_for_now_tries_the_next_server(trl_test *test) {
     fake_stop(&ready);
 }
 
+/**
+ * Verifies: [CLIENT Several servers] a server that refuses as its
+ * database is held REFUSED (SQLSTATE 08T01) ends the connecting at once:
+ * its refusal given whole, as the server told it, and the next server
+ * never tried [PROTOCOL A refusal not to be retried].
+ */
+static void a_refusal_not_to_be_retried_tries_no_next_server(trl_test *test) {
+    fake held;
+    fake ready;
+    memset(&held, 0, sizeof held);
+    memset(&ready, 0, sizeof ready);
+    TRL_CHECK(test, fake_start(&held, FAKE_HELD, 1, NULL) && fake_start(&ready, FAKE_READY, 1, NULL));
+    char uri[PATH_BYTES * 2U];
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u,127.0.0.1:%u/?tls_mode=disable", (unsigned int)held.port,
+               (unsigned int)ready.port);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_FAILED && trl_conn_is_lost(conn));
+    const trl_failure *failure = trl_conn_failure(conn);
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(failure), "08T01") == 0 && trl_failure_sqlcode(failure) == -919 &&
+                        strcmp(trl_failure_message(failure), "the database is closed for maintenance") == 0);
+    trl_conn_free(conn);
+    TRL_CHECK(test, held.first[0] == TRL_KIND_HELLO);
+    fake_stop(&held);
+    /* The ready fake, never reached, is let go by a connection of the test's own. */
+    trl_target *target = NULL;
+    (void)trl_target_tcp("127.0.0.1", ready.port, &target);
+    trl_conn *last = NULL;
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    (void)trl_connect(target, "ann", trust, NULL, &last);
+    trl_conn_free(last);
+    trl_mechanism_free(trust);
+    trl_target_free(target);
+    fake_stop(&ready);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -224,6 +260,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_unix_socket_takes_a_secret_tcp_does_not),
         TRL_TEST_CASE(a_cancel_gives_up_in_time),
         TRL_TEST_CASE(a_login_refused_for_now_tries_the_next_server),
+        TRL_TEST_CASE(a_refusal_not_to_be_retried_tries_no_next_server),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

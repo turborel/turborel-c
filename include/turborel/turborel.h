@@ -60,6 +60,7 @@
 #include "turborel/session.h"    // IWYU pragma: export
 #include "turborel/settings.h"   // IWYU pragma: export
 #include "turborel/statements.h" // IWYU pragma: export
+#include "turborel/tls.h"        // IWYU pragma: export
 #include "turborel/values.h"     // IWYU pragma: export
 #include "turborel/xml.h"        // IWYU pragma: export
 

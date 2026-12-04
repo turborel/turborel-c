@@ -9,10 +9,12 @@
  */
 #include "settings/settings.h"
 
+#include "auth/crypto.h"
 #include "codec/error.h"
 #include "failure.h"
 #include "format.h"
 #include "memory.h"
+#include "net/tls.h"
 #include "turborel/turborel.h"
 
 #include <stdbool.h>
@@ -328,6 +330,23 @@ static bool keep_laid(trl_settings *settings, const trl_layer *laid) {
     return true;
 }
 
+/* Whether the TLS version and key exchange laid are ones a connection
+   can be made by; else why, SQLSTATE 08001, before any connection. */
+static bool tls_words_of(trl_settings *settings, const trl_layer *laid) {
+    const char *version = laid->values[TRL_KEY_TLS_LEAST_VERSION];
+    if (version != NULL && strcmp(version, "1.2") != 0 && strcmp(version, "1.3") != 0) {
+        trl_settings_unable(&settings->failure, "tls_least_version takes 1.2 or 1.3");
+        return false;
+    }
+    const char *groups = laid->values[TRL_KEY_TLS_KEY_EXCHANGE];
+    if (groups != NULL && !trl_tls_groups_known(groups)) {
+        trl_settings_unable(&settings->failure, "tls_key_exchange names groups of X25519MLKEM768, SECP256R1MLKEM768, "
+                                                "MLKEM768, MLKEM1024, X25519, SECP256R1 and SECP384R1, by commas");
+        return false;
+    }
+    return true;
+}
+
 /* Reads the settings laid, the defaults for the rest. */
 static bool settings_of(trl_settings *settings, const trl_layer *laid) {
     if (!keep_laid(settings, laid)) {
@@ -340,7 +359,7 @@ static bool settings_of(trl_settings *settings, const trl_layer *laid) {
     }
     const char *hosts = laid->values[TRL_KEY_HOST] == NULL ? TRL_DEFAULT_HOST : laid->values[TRL_KEY_HOST];
     const char *ports = laid->values[TRL_KEY_PORT] == NULL ? "" : laid->values[TRL_KEY_PORT];
-    if (!hosts_of(settings, hosts, ports) || !words_of(settings, laid) ||
+    if (!hosts_of(settings, hosts, ports) || !words_of(settings, laid) || !tls_words_of(settings, laid) ||
         !seconds_of(laid->values[TRL_KEY_CONNECT_TIMEOUT], &settings->connect_ms, &settings->failure)) {
         return false;
     }
@@ -483,10 +502,51 @@ trl_status trl_settings_from_uri(const char *uri, trl_settings **out) {
     return laid;
 }
 
+/* A copy of `length` octets of `text`, ended by a null; null if memory cannot be had. */
+static char *held_copy(const char *text, size_t length) {
+    char *copy = trl_malloc(length + 1U);
+    if (copy != NULL) {
+        memcpy(copy, text, length);
+        copy[length] = '\0';
+    }
+    return copy;
+}
+
+/* Cleanses and frees a key held in memory. */
+static void key_dropped(char *key, size_t length) {
+    if (key != NULL) {
+        trl_cleanse((uint8_t *)key, length);
+        free(key);
+    }
+}
+
+trl_status trl_settings_present_pem(trl_settings *settings, const char *chain, size_t chain_length, const char *key,
+                                    size_t key_length) {
+    if (settings == NULL || chain == NULL || key == NULL) {
+        return TRL_INVALID_ARGUMENT;
+    }
+    char *chain_copy = held_copy(chain, chain_length);
+    char *key_copy = held_copy(key, key_length);
+    if (chain_copy == NULL || key_copy == NULL) {
+        free(chain_copy);
+        key_dropped(key_copy, key_length);
+        return TRL_NO_MEMORY;
+    }
+    free(settings->chain_pem);
+    key_dropped(settings->key_pem, settings->key_length);
+    settings->chain_pem = chain_copy;
+    settings->chain_length = chain_length;
+    settings->key_pem = key_copy;
+    settings->key_length = key_length;
+    return TRL_OK;
+}
+
 void trl_settings_free(trl_settings *settings) {
     if (settings == NULL) {
         return;
     }
+    free(settings->chain_pem);
+    key_dropped(settings->key_pem, settings->key_length);
     for (size_t i = 0U; i < TRL_SETTING_COUNT; ++i) {
         free(settings->laid[i]);
     }

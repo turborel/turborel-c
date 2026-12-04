@@ -1,9 +1,11 @@
 /**
  * @file tls_settings.c
  * @brief TLS settings [CLIENT Connecting]: the authorities trusted, of a
- * PEM file, the platform's or both, and the certificate presented; of TLS
- * 1.2 and 1.3, the server's certificate and name checked, as
- * turborel-client's TLS checks them.
+ * PEM file, the platform's or both, and the certificate presented, of
+ * files or held in memory; TLS 1.3 alone unless 1.2 is allowed, the key
+ * exchange groups offered in order, those the TLS library lacks left out;
+ * the server's certificate and name checked, as turborel-client's TLS
+ * checks them.
  */
 #include "codec/error.h"
 #include "failure.h"
@@ -17,6 +19,53 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+
+/* The key exchange groups offered unless told [CLIENT Connecting]. */
+#define TRL_KEY_EXCHANGE_DEFAULT "X25519MLKEM768,X25519,SECP256R1,SECP384R1"
+/* The most groups a list names, and the longest a list of the TLS library's names is. */
+#define TRL_GROUPS_MOST 16U
+#define TRL_GROUP_LIST_BYTES 256U
+#define TRL_GROUP_NAME_BYTES 32U
+/* The SQLSTATE of settings no connection can be made by. */
+#define TRL_SQLSTATE_UNABLE "08001"
+
+/* Each group the protocol's settings name, and the TLS library's name of it. */
+static const struct {
+    const char *named;
+    const char *library;
+} groups[] = {
+    {"X25519MLKEM768", "X25519MLKEM768"},
+    {"SECP256R1MLKEM768", "SecP256r1MLKEM768"},
+    {"MLKEM768", "MLKEM768"},
+    {"MLKEM1024", "MLKEM1024"},
+    {"X25519", "X25519"},
+    {"SECP256R1", "P-256"},
+    {"SECP384R1", "P-384"},
+};
+
+/* The TLS library's name of the group `named`, of `length` octets; null if no group is so named. */
+static const char *group_of(const char *named, size_t length) {
+    for (size_t i = 0U; i < sizeof groups / sizeof groups[0]; ++i) {
+        if (strlen(groups[i].named) == length && strncmp(groups[i].named, named, length) == 0) {
+            return groups[i].library;
+        }
+    }
+    return NULL;
+}
+
+bool trl_tls_groups_known(const char *list) {
+    size_t count = 0U;
+    for (const char *at = list; *at != '\0';) {
+        const char *comma = strchr(at, ',');
+        size_t length = comma == NULL ? strlen(at) : (size_t)(comma - at);
+        if (group_of(at, length) == NULL || ++count > TRL_GROUPS_MOST) {
+            return false;
+        }
+        at += length + (comma == NULL ? 0U : 1U);
+    }
+    return count > 0U;
+}
 
 #ifdef TRL_HAVE_TLS
 
@@ -71,12 +120,12 @@ trl_status trl_tls_new(trl_tls **out) {
     *out = tls;
     ERR_clear_error();
     tls->context = SSL_CTX_new(TLS_client_method());
-    if (tls->context == NULL || SSL_CTX_set_min_proto_version(tls->context, TLS1_2_VERSION) != 1 ||
+    if (tls->context == NULL || SSL_CTX_set_min_proto_version(tls->context, TLS1_3_VERSION) != 1 ||
         SSL_CTX_set_max_proto_version(tls->context, TLS1_3_VERSION) != 1) {
         return failed(tls, "cannot make TLS", "settings");
     }
     SSL_CTX_set_verify(tls->context, SSL_VERIFY_PEER, NULL);
-    return TRL_OK;
+    return trl_tls_key_exchange(tls, TRL_KEY_EXCHANGE_DEFAULT);
 }
 
 /* Whether the settings may change: made, and held by no target. */
@@ -174,8 +223,112 @@ trl_status trl_tls_present(trl_tls *tls, const char *chain, const char *key) {
     return TRL_OK;
 }
 
+trl_status trl_tls_present_pem(trl_tls *tls, const char *chain, size_t chain_length, const char *key,
+                               size_t key_length) {
+    if (tls == NULL || chain == NULL || key == NULL || chain_length > INT32_MAX || key_length > INT32_MAX) {
+        return TRL_INVALID_ARGUMENT;
+    }
+    trl_status open = changeable(tls);
+    if (open != TRL_OK) {
+        return open;
+    }
+    ERR_clear_error();
+    BIO *chain_bio = BIO_new_mem_buf(chain, (int)chain_length);
+    BIO *key_bio = BIO_new_mem_buf(key, (int)key_length);
+    X509 *leaf = chain_bio == NULL ? NULL : PEM_read_bio_X509(chain_bio, NULL, NULL, NULL);
+    EVP_PKEY *private_key = key_bio == NULL ? NULL : PEM_read_bio_PrivateKey(key_bio, NULL, NULL, NULL);
+    bool used = leaf != NULL && private_key != NULL && SSL_CTX_use_certificate(tls->context, leaf) == 1 &&
+                SSL_CTX_use_PrivateKey(tls->context, private_key) == 1;
+    X509 *more = NULL;
+    /* The chain's further certificates, after the client's, which the context then owns. */
+    while (used && (more = PEM_read_bio_X509(chain_bio, NULL, NULL, NULL)) != NULL) {
+        used = SSL_CTX_add_extra_chain_cert(tls->context, more) == 1;
+        if (!used) {
+            X509_free(more);
+        }
+    }
+    used = used && SSL_CTX_check_private_key(tls->context) == 1;
+    X509_free(leaf);
+    EVP_PKEY_free(private_key);
+    BIO_free(chain_bio);
+    BIO_free(key_bio);
+    return used ? (ERR_clear_error(), TRL_OK) : failed(tls, "cannot present", "the certificate held in memory");
+}
+
+trl_status trl_tls_least_version(trl_tls *tls, const char *version) {
+    if (tls == NULL || version == NULL) {
+        return TRL_INVALID_ARGUMENT;
+    }
+    trl_status open = changeable(tls);
+    if (open != TRL_OK) {
+        return open;
+    }
+    bool twelve = strcmp(version, "1.2") == 0;
+    if (!twelve && strcmp(version, "1.3") != 0) {
+        trl_failure_set(&tls->failure, TRL_SQLCODE_CONNECTION, TRL_SQLSTATE_UNABLE,
+                        "tls_least_version takes 1.2 or 1.3");
+        return TRL_FAILED;
+    }
+    return SSL_CTX_set_min_proto_version(tls->context, twelve ? TLS1_2_VERSION : TLS1_3_VERSION) == 1
+               ? TRL_OK
+               : failed(tls, "cannot take TLS", version);
+}
+
+/* Appends `name` and a separator to `list`, of `capacity`; whether it fit. */
+static bool listed(char *list, size_t capacity, const char *name) {
+    size_t used = strlen(list);
+    size_t length = strlen(name);
+    /* The separator before it and the null after. */
+    if (used + 1U + length + 1U > capacity) {
+        return false;
+    }
+    if (used > 0U) {
+        list[used++] = ':';
+    }
+    memcpy(list + used, name, length + 1U);
+    return true;
+}
+
+trl_status trl_tls_key_exchange(trl_tls *tls, const char *list) {
+    if (tls == NULL || list == NULL) {
+        return TRL_INVALID_ARGUMENT;
+    }
+    trl_status open = changeable(tls);
+    if (open != TRL_OK) {
+        return open;
+    }
+    if (!trl_tls_groups_known(list)) {
+        trl_failure_set(&tls->failure, TRL_SQLCODE_CONNECTION, TRL_SQLSTATE_UNABLE,
+                        "tls_key_exchange names groups of X25519MLKEM768, SECP256R1MLKEM768, "
+                        "MLKEM768, MLKEM1024, X25519, SECP256R1 and SECP384R1, by commas");
+        return TRL_FAILED;
+    }
+    /* Each group the TLS library has, in the order given; one it lacks, as
+       a TLS library without ML-KEM lacks those, left out. */
+    char offered[TRL_GROUP_LIST_BYTES] = "";
+    for (const char *at = list; *at != '\0';) {
+        const char *comma = strchr(at, ',');
+        size_t length = comma == NULL ? strlen(at) : (size_t)(comma - at);
+        char library[TRL_GROUP_NAME_BYTES];
+        trl_format(library, sizeof library, "%s", group_of(at, length));
+        if (SSL_CTX_set1_groups_list(tls->context, library) == 1) {
+            (void)listed(offered, sizeof offered, library);
+        }
+        at += length + (comma == NULL ? 0U : 1U);
+    }
+    ERR_clear_error();
+    if (offered[0] == '\0' || SSL_CTX_set1_groups_list(tls->context, offered) != 1) {
+        ERR_clear_error();
+        trl_failure_set(&tls->failure, TRL_SQLCODE_CONNECTION, TRL_SQLSTATE_UNABLE,
+                        "the TLS library has none of the key exchange groups tls_key_exchange names");
+        return TRL_FAILED;
+    }
+    return TRL_OK;
+}
+
 bool trl_tls_at_most_tls12(trl_tls *tls) {
-    return changeable(tls) == TRL_OK && SSL_CTX_set_max_proto_version(tls->context, TLS1_2_VERSION) == 1;
+    return changeable(tls) == TRL_OK && SSL_CTX_set_min_proto_version(tls->context, TLS1_2_VERSION) == 1 &&
+           SSL_CTX_set_max_proto_version(tls->context, TLS1_2_VERSION) == 1;
 }
 
 /* Takes a certificate whose only fault is its name, as `verify-ca` does. */
@@ -261,6 +414,21 @@ trl_status trl_tls_trust_platform(trl_tls *tls) {
 
 trl_status trl_tls_present(trl_tls *tls, const char *chain, const char *key) {
     return tls == NULL || chain == NULL || key == NULL ? TRL_INVALID_ARGUMENT : TRL_FAILED;
+}
+
+trl_status trl_tls_present_pem(trl_tls *tls, const char *chain, size_t chain_length, const char *key,
+                               size_t key_length) {
+    (void)chain_length;
+    (void)key_length;
+    return tls == NULL || chain == NULL || key == NULL ? TRL_INVALID_ARGUMENT : TRL_FAILED;
+}
+
+trl_status trl_tls_least_version(trl_tls *tls, const char *version) {
+    return tls == NULL || version == NULL ? TRL_INVALID_ARGUMENT : TRL_FAILED;
+}
+
+trl_status trl_tls_key_exchange(trl_tls *tls, const char *list) {
+    return tls == NULL || list == NULL ? TRL_INVALID_ARGUMENT : TRL_FAILED;
 }
 
 bool trl_tls_at_most_tls12(trl_tls *tls) {

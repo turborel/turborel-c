@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 /** @brief How many settings there are. */
-#define TRL_SETTING_COUNT 18U
+#define TRL_SETTING_COUNT 22U
 
 /** @brief Each setting's place among them, in the order of their names. */
 typedef enum trl_key {
@@ -38,6 +38,10 @@ typedef enum trl_key {
     TRL_KEY_TLS_CERTIFICATE,
     TRL_KEY_TLS_KEY,
     TRL_KEY_SERVER_NAME,
+    TRL_KEY_TLS_LEAST_VERSION,
+    TRL_KEY_TLS_KEY_EXCHANGE,
+    TRL_KEY_DATABASE,
+    TRL_KEY_ROLE,
 } trl_key;
 
 /** @brief A layer of settings: each one's text, or null. */
@@ -90,6 +94,11 @@ struct trl_settings {
     char *passfile;
     /** @brief The key cache their connections share; null without SCRAM. */
     trl_key_cache *key_cache;
+    /** @brief A client certificate chain and key held in memory, PEM, presented in place of files; null if none. */
+    char *chain_pem;
+    size_t chain_length;
+    char *key_pem;
+    size_t key_length;
 };
 
 /** @brief The name of the setting at `key`. */

@@ -32,6 +32,10 @@ struct trl_conn_options {
     uint32_t connect_ms;
     /** @brief The read timeout, in milliseconds, 0 for none. */
     uint32_t read_ms;
+    /** @brief The database Hello names, tail 21; null for the server's own. */
+    char *database;
+    /** @brief The role Hello names, tail 22; null for the user's default. */
+    char *role;
 };
 
 /** @brief How many capabilities the protocol has [PROTOCOL Capabilities]. */

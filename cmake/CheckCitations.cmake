@@ -4,14 +4,16 @@
 # what exists.
 
 # The headings a citation may name, as [PROTOCOL <heading>] or [CLIENT <heading>]:
-# those of doc/client/05-protocol.md, and of doc/client/02-library.md and
-# 02-library-connections.md, in turborel's main at 045e42a9, with
+# those of doc/client/05-protocol.md, and of doc/client/03-library.md and
+# 04-library-connections.md (02-library.md and 02-library-connections.md
+# before 3a07189e), in turborel's main at 045e42a9, with
 # "Parameter modes" of 1afa44c2, and "Debug 'V'", "Debugged 'V'",
-# "Event 'W'" and "Debugging routines" of 5863fe65, and "CopyColumns 'O'"
-# of 45cb0d7f.
+# "Event 'W'" and "Debugging routines" of 5863fe65, "CopyColumns 'O'" of
+# 45cb0d7f, and "A refusal before Hello" and "A refusal not to be
+# retried" of 3a07189e.
 set(TRL_PROTOCOL_HEADINGS
     "The Native Protocol" "Frames" "Compressed frames" "Values and fields" "Data types" "Values"
-    "JSON values" "Composite fields" "The tail" "Opening a connection" "Mechanisms" "Capabilities" "Requests" "Hello 'H'"
+    "JSON values" "Composite fields" "The tail" "Opening a connection" "A refusal before Hello" "A refusal not to be retried" "Mechanisms" "Capabilities" "Requests" "Hello 'H'"
     "Answer 'A'" "Query 'Q'" "Prepare 'P'" "Execute 'E'" "Fetch 'F'" "Close 'C'" "Deallocate 'D'" "Lob 'L'"
     "Cancel 'Z'" "Terminate 'X'" "Describe 'Y'" "Ping 'G'" "Reset 'W'" "ChangeUser 'U'" "CopyIn 'I'"
     "CopyData 'J'" "CopyColumns 'O'" "CopyEnd 'N'" "Debug 'V'" "Replies" "Challenge 'C'" "Ready 'R'" "Prepared 'P'" "Description 'D'"
@@ -20,7 +22,7 @@ set(TRL_PROTOCOL_HEADINGS
 set(TRL_CLIENT_HEADINGS
     "The Client Library" "Connecting" "Timeouts" "Running statements" "Prepared statements" "Large objects"
     "XML values" "UUIDs" "Importing" "What a connection asks for" "What the server tells"
-    "Controlling the session" "Debugging routines" "Copying and exporting" "The SQL-agent" "Settings, Pipelines and Pools"
+    "Controlling the session" "Debugging routines" "Copying and exporting" "The SQL-agent" "Connection Settings, Pipelines and Pools"
     "Connecting by settings" "Where settings come from" "The connection URI" "The service file"
     "The password file" "Several servers" "TLS by mode" "Pipelines" "Pools" "The SCRAM key cache")
 # This file's decisions and rules, as RULES.md has them.

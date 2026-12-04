@@ -38,6 +38,8 @@
 #define TRL_APPLICATION "application"
 /* The octets of an SQLSTATE's class. */
 #define TRL_CLASS_BYTES 2U
+/* The SQLSTATE of a refusal not to be retried [PROTOCOL A refusal not to be retried]. */
+#define TRL_SQLSTATE_HELD "08T01"
 
 void trl_shuffle(size_t *order, size_t count, uint64_t seed) {
     uint64_t state = seed;
@@ -62,11 +64,13 @@ static uint64_t seed(void) {
 }
 
 /* Why each server was not kept: the reasons, the last failure, and the
-   one failure of a connection that tried one server. */
+   one failure of a connection that tried one server; and whether a
+   refusal not to be retried ended the trying. */
 typedef struct tried {
     trl_buffer reasons;
     size_t count;
     trl_failure last;
+    bool held;
 } tried;
 
 /* Notes that the server at `at` was not kept, and why. */
@@ -79,11 +83,13 @@ static void note(tried *t, const char *at, const trl_failure *failure) {
     trl_put_text(&t->reasons, trl_failure_message(failure));
     trl_failure_copy(&t->last, failure);
     ++t->count;
+    /* 08T01 is given as the server told it, and no other server tried. */
+    t->held = strcmp(trl_failure_sqlstate(failure), TRL_SQLSTATE_HELD) == 0;
 }
 
 /* The failure of a connection none tried gave, into `out`. */
 static void none_kept(tried *t, trl_failure *out) {
-    if (t->count == 1U) {
+    if (t->count == 1U || t->held) {
         trl_failure_copy(out, &t->last);
         return;
     }
@@ -148,6 +154,11 @@ static bool trusted(const trl_settings *settings, trl_tls *tls, trl_failure *fai
 
 /* Presents the certificate the settings name, if any, with its key. */
 static bool presented(const trl_settings *settings, trl_tls *tls, trl_failure *failure) {
+    if (settings->chain_pem != NULL) {
+        return trl_tls_present_pem(tls, settings->chain_pem, settings->chain_length, settings->key_pem,
+                                   settings->key_length) == TRL_OK ||
+               tls_failed(tls, failure);
+    }
     const char *chain = settings->laid[TRL_KEY_TLS_CERTIFICATE];
     const char *key = settings->laid[TRL_KEY_TLS_KEY];
     if (chain == NULL) {
@@ -173,6 +184,12 @@ static bool tls_made(const trl_settings *settings, trl_tls **out, trl_failure *f
     }
 #endif
     if (trl_tls_new(out) != TRL_OK) {
+        return tls_failed(*out, failure);
+    }
+    const char *version = settings->laid[TRL_KEY_TLS_LEAST_VERSION];
+    const char *groups = settings->laid[TRL_KEY_TLS_KEY_EXCHANGE];
+    if ((version != NULL && trl_tls_least_version(*out, version) != TRL_OK) ||
+        (groups != NULL && trl_tls_key_exchange(*out, groups) != TRL_OK)) {
         return tls_failed(*out, failure);
     }
     bool verifies = settings->tls_mode == TRL_TLS_VERIFY_CA || settings->tls_mode == TRL_TLS_VERIFY_FULL;
@@ -201,7 +218,7 @@ static bool password_of(const trl_settings *settings, size_t host, char **out, s
 }
 
 /* What proves the user at host `host`, over TLS if `secured`: SCRAM of a
-   password, else the certificate named, else trust; null, with why, of a
+   password, else the certificate named or held in memory, else trust; null, with why, of a
    channel binding required that cannot bind (SQLSTATE 28000). */
 static trl_mechanism *proof(const attempt *a, size_t host, bool secured, trl_failure *failure) {
     const trl_settings *settings = a->settings;
@@ -232,8 +249,8 @@ static trl_mechanism *proof(const attempt *a, size_t host, bool secured, trl_fai
         free(password);
     }
     if (!given) {
-        made = settings->laid[TRL_KEY_TLS_CERTIFICATE] != NULL ? trl_mechanism_certificate(&mechanism)
-                                                               : trl_mechanism_trust(&mechanism);
+        bool presents = settings->laid[TRL_KEY_TLS_CERTIFICATE] != NULL || settings->chain_pem != NULL;
+        made = presents ? trl_mechanism_certificate(&mechanism) : trl_mechanism_trust(&mechanism);
     }
     if (made != TRL_OK) {
         trl_mechanism_free(mechanism);
@@ -372,7 +389,7 @@ static trl_conn *at_host(attempt *a, size_t host) {
         return NULL;
     }
     trl_conn *conn = NULL;
-    for (size_t i = 0U; conn == NULL && i < count; ++i) {
+    for (size_t i = 0U; conn == NULL && !a->tried.held && i < count; ++i) {
         conn = at_address(a, host, &addresses[i]);
     }
     free(addresses);
@@ -381,13 +398,16 @@ static trl_conn *at_host(attempt *a, size_t host) {
 
 /* What a connection of the settings asks for as it opens: every
    capability but compression, its program's name as the attribute
-   `application`, and the connect timeout. */
+   `application`, the database and the role it signs in to, and the
+   connect timeout. */
 static trl_status options_of(const trl_settings *settings, trl_conn_options **out) {
     trl_status made = trl_conn_options_new(out);
     const char *name = settings->laid[TRL_KEY_APPLICATION_NAME];
     if (made == TRL_OK && name != NULL) {
         made = trl_conn_options_attribute(*out, TRL_APPLICATION, name);
     }
+    made = made == TRL_OK ? trl_conn_options_database(*out, settings->laid[TRL_KEY_DATABASE]) : made;
+    made = made == TRL_OK ? trl_conn_options_role(*out, settings->laid[TRL_KEY_ROLE]) : made;
     return made == TRL_OK ? trl_conn_options_timeouts(*out, settings->connect_ms, 0U) : made;
 }
 
@@ -401,7 +421,7 @@ static trl_conn *each_host(attempt *a, size_t *order) {
         trl_shuffle(order, count, seed());
     }
     trl_conn *conn = NULL;
-    for (size_t i = 0U; conn == NULL && i < count; ++i) {
+    for (size_t i = 0U; conn == NULL && !a->tried.held && i < count; ++i) {
         conn = at_host(a, order[i]);
     }
     return conn;

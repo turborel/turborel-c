@@ -215,6 +215,24 @@ TRL_API trl_status trl_conn_reset(trl_conn *conn);
 TRL_API trl_status trl_conn_change_user(trl_conn *conn, const char *user, trl_mechanism *mechanism);
 
 /**
+ * @brief As trl_conn_change_user(), the new session setting `role` as SET
+ * ROLE of it would, over the new user's default role, with `role` granted
+ * too: ChangeUser's tail 22 *(extension)*. A Reset after sets it again.
+ *
+ * @param conn The connection.
+ * @param user The user.
+ * @param mechanism What proves the user.
+ * @param role The role; null or empty for the new user's default role, as
+ * trl_conn_change_user() does.
+ * @return As trl_conn_change_user(); TRL_FAILED, sending nothing, of a role
+ * named without `role` granted (SQLSTATE 08006, the connection kept); of a
+ * role that is none, or granted neither to the user nor to PUBLIC, SQLSTATE
+ * 0P000, which ends the connection.
+ */
+TRL_API trl_status trl_conn_change_user_role(trl_conn *conn, const char *user, trl_mechanism *mechanism,
+                                             const char *role);
+
+/**
  * @brief Sets attributes every later statement carries, read in SQL by
  * QUERY_ATTRIBUTE(name), until set again, with `query-attributes`; none
  * clears them. One named `traceparent` is written in the server's log of

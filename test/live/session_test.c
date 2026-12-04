@@ -408,6 +408,70 @@ static void closing_rolls_back_what_is_open(trl_test *test) {
     trl_conn_free(other);
 }
 
+/* Whether `conn`'s CURRENT_ROLE is `role`. */
+static bool current_role_is(trl_conn *conn, const char *role) {
+    trl_result *result = NULL;
+    bool is = trl_query(conn, "VALUES CURRENT_ROLE", &result) == TRL_OK && trl_result_text(result, 0U, 0U) != NULL &&
+              strcmp(trl_result_text(result, 0U, 0U), role) == 0;
+    trl_result_free(result);
+    return is && run(conn, "ROLLBACK");
+}
+
+/* A trusted connection by the URI's settings `query`; null if it failed, its failure into `sqlstate`. */
+static trl_conn *by_uri(const char *query, char sqlstate[6]) {
+    char uri[PATH_BYTES];
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:17438%s", query);
+    trl_conn *conn = NULL;
+    trl_status made = trl_connect_uri(uri, &conn);
+    trl_format(sqlstate, 6U, "%s", trl_failure_sqlstate(trl_conn_failure(conn)));
+    if (made != TRL_OK) {
+        trl_conn_free(conn);
+        return NULL;
+    }
+    return conn;
+}
+
+/**
+ * Verifies: [CLIENT Connecting] the role a connection signs in with, by
+ * the setting `role`, set as SET ROLE of it would, one not granted refusing
+ * the login (SQLSTATE 0P000), set again by a Reset; a database the server does not serve,
+ * named by the URI's path, refused (08004); a ChangeUser naming a role for
+ * the new session, with `role` granted; a default role granted no more
+ * passed over, told by a Notice of 01T03 before Ready
+ * [PROTOCOL Hello 'H'] [PROTOCOL ChangeUser 'U'] [PROTOCOL Opening a connection].
+ */
+static void a_session_signs_in_to_its_database_and_role(trl_test *test) {
+    trl_conn *owner = live_trusted(NULL);
+    /* A user statement runs outside a transaction. */
+    TRL_CHECK(test, run(owner, "CREATE USER CAROL PASSWORD 'carol secret'") && run(owner, "CREATE ROLE CLERK") &&
+                        run(owner, "CREATE ROLE AUDITOR") && run(owner, "GRANT CLERK TO ANN") &&
+                        run(owner, "GRANT CLERK TO CAROL") && run(owner, "GRANT AUDITOR TO CAROL") &&
+                        run(owner, "COMMIT") && run(owner, "ALTER USER CAROL DEFAULT ROLE AUDITOR"));
+    char sqlstate[6];
+    trl_conn *clerk = by_uri("/?tls_mode=disable&role=CLERK", sqlstate);
+    TRL_CHECK(test, clerk != NULL && trl_conn_granted(clerk, TRL_CAPABILITY_ROLE) &&
+                        trl_conn_granted(clerk, TRL_CAPABILITY_DATABASE) && current_role_is(clerk, "CLERK"));
+    TRL_CHECK(test, trl_conn_reset(clerk) == TRL_OK && current_role_is(clerk, "CLERK"));
+    trl_conn_free(clerk);
+    TRL_CHECK(test, by_uri("/?tls_mode=disable&role=NOBODY", sqlstate) == NULL && strcmp(sqlstate, "0P000") == 0);
+    TRL_CHECK(test, by_uri("/NOSUCH?tls_mode=disable", sqlstate) == NULL && strcmp(sqlstate, "08004") == 0);
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    trl_conn *changed = live_trusted(NULL);
+    TRL_CHECK(test, trl_conn_change_user_role(changed, "carol", trust, "CLERK") == TRL_OK &&
+                        current_role_is(changed, "CLERK"));
+    trl_conn_free(changed);
+    TRL_CHECK(test, run(owner, "REVOKE AUDITOR FROM CAROL RESTRICT") && run(owner, "COMMIT"));
+    trl_conn *passed_over = live_trusted(NULL);
+    TRL_CHECK(test,
+              trl_conn_change_user(passed_over, "carol", trust) == TRL_OK && trl_conn_notice_count(passed_over) >= 1U &&
+                  strcmp(trl_failure_sqlstate(trl_conn_notice_at(passed_over, trl_conn_notice_count(passed_over) - 1U)),
+                         "01T03") == 0);
+    trl_conn_free(passed_over);
+    trl_mechanism_free(trust);
+    trl_conn_free(owner);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-session"];
@@ -424,15 +488,11 @@ int main(int argc, char **argv) {
     bool ready = owner != NULL && run(owner, "CREATE SCHEMA AUTHORIZATION ANN") && run(owner, "COMMIT");
     trl_conn_free(owner);
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(closing_rolls_back_what_is_open),
-        TRL_TEST_CASE(a_completion_tells_its_counts),
-        TRL_TEST_CASE(conditions_and_notices),
-        TRL_TEST_CASE(a_cursor_ends_its_transaction),
-        TRL_TEST_CASE(reset_renews_the_session),
-        TRL_TEST_CASE(change_user_renews_as_another),
-        TRL_TEST_CASE(attributes_and_several_statements),
-        TRL_TEST_CASE(a_uuid_goes_both_ways),
-        TRL_TEST_CASE(an_xml_value_goes_both_ways),
+        TRL_TEST_CASE(closing_rolls_back_what_is_open), TRL_TEST_CASE(a_session_signs_in_to_its_database_and_role),
+        TRL_TEST_CASE(a_completion_tells_its_counts),   TRL_TEST_CASE(conditions_and_notices),
+        TRL_TEST_CASE(a_cursor_ends_its_transaction),   TRL_TEST_CASE(reset_renews_the_session),
+        TRL_TEST_CASE(change_user_renews_as_another),   TRL_TEST_CASE(attributes_and_several_statements),
+        TRL_TEST_CASE(a_uuid_goes_both_ways),           TRL_TEST_CASE(an_xml_value_goes_both_ways),
         TRL_TEST_CASE(a_locator_keeps_its_transaction),
     };
     int result = ready ? trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases)) : EXIT_FAILURE;

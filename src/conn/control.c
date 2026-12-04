@@ -111,7 +111,9 @@ static bool exchange(trl_conn *conn, trl_mechanism *mechanism) {
         case TRL_KIND_READY:
             return trl_mechanism_ready(mechanism, &conn->failure) && renewed(conn, &reply);
         case TRL_KIND_ERROR:
+            /* A ChangeUser refused fails the connection [PROTOCOL ChangeUser 'U']. */
             trl_conn_failed_by(conn, &reply.as.error);
+            trl_conn_lose(conn, &conn->failure);
             return false;
         default:
             trl_conn_lose_by(conn, "the server sent no Ready");
@@ -121,10 +123,16 @@ static bool exchange(trl_conn *conn, trl_mechanism *mechanism) {
 }
 
 trl_status trl_conn_change_user(trl_conn *conn, const char *user, trl_mechanism *mechanism) {
+    return trl_conn_change_user_role(conn, user, mechanism, NULL);
+}
+
+trl_status trl_conn_change_user_role(trl_conn *conn, const char *user, trl_mechanism *mechanism, const char *role) {
     if (conn == NULL || user == NULL || mechanism == NULL) {
         return TRL_INVALID_ARGUMENT;
     }
-    if (!trl_conn_needs(conn, false, TRL_CAPABILITY_CHANGE_USER)) {
+    bool named_role = role != NULL && role[0] != '\0';
+    if (!trl_conn_needs(conn, false, TRL_CAPABILITY_CHANGE_USER) ||
+        (named_role && !trl_conn_needs(conn, false, TRL_CAPABILITY_ROLE))) {
         return TRL_FAILED;
     }
     trl_buffer initial;
@@ -138,7 +146,8 @@ trl_status trl_conn_change_user(trl_conn *conn, const char *user, trl_mechanism 
     trl_slice called = {(const uint8_t *)name, strlen(name)};
     trl_slice first = {initial.data, initial.length};
     trl_codec_error error = {0, "", ""};
-    trl_change_user_request change = {named, called, first, {NULL, 0U}};
+    trl_slice set_role = {(const uint8_t *)role, named_role ? strlen(role) : 0U};
+    trl_change_user_request change = {named, called, first, set_role};
     bool encoded = trl_encode_change_user(&conn->out, &change, &error);
     trl_buffer_free(&initial);
     if (!encoded) {

@@ -66,6 +66,12 @@ static char *copy_of(trl_slice text) {
 }
 
 /* Fails as the codec failed. */
+/* `text` as a slice, empty of null. */
+static trl_slice slice_of(const char *text) {
+    trl_slice slice = {(const uint8_t *)text, text == NULL ? 0U : strlen(text)};
+    return slice;
+}
+
 static bool codec_failed(trl_conn *conn, const trl_codec_error *error) {
     trl_failure_from_codec(&conn->failure, error);
     return false;
@@ -98,8 +104,8 @@ static bool send_hello(trl_conn *conn, const char *user, trl_mechanism *mechanis
         count,
         attributes,
         options->attribute_count,
-        {NULL, 0U},
-        {NULL, 0U},
+        slice_of(options->database),
+        slice_of(options->role),
     };
     trl_codec_error error = {0, "", ""};
     bool encoded = trl_encode_hello(&conn->out, &hello, &error);
@@ -177,10 +183,35 @@ static bool ready(trl_conn *conn, const trl_reply *reply, size_t compress_from) 
     return true;
 }
 
+/* Reads the one frame a server that refused before Hello may have sent,
+   as Hello could not be written: an Error is the refusal, which the
+   connection fails by; else the failure to write stands
+   [PROTOCOL A refusal before Hello]. */
+static bool refused_before_hello(trl_conn *conn) {
+    if (!conn->lost) {
+        return false;
+    }
+    trl_failure unwritten;
+    trl_failure_init(&unwritten);
+    trl_failure_copy(&unwritten, &conn->lost_by);
+    conn->lost = false;
+    trl_reply reply;
+    bool read = trl_conn_receive_one(conn, &reply);
+    if (read && reply.kind == TRL_KIND_ERROR) {
+        trl_failure_from_wire(&conn->failure, &reply.as.error);
+    } else {
+        trl_failure_copy(&conn->failure, &unwritten);
+    }
+    conn->lost = false;
+    trl_conn_lose(conn, &conn->failure);
+    trl_failure_clear(&unwritten);
+    return false;
+}
+
 /* Logs in: Hello, then each Challenge answered, until Ready or Error. */
 static bool log_in(trl_conn *conn, const char *user, trl_mechanism *mechanism, const trl_conn_options *options) {
     if (!send_hello(conn, user, mechanism, options)) {
-        return false;
+        return refused_before_hello(conn);
     }
     for (;;) {
         trl_reply reply;

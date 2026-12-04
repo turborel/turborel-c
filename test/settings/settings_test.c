@@ -68,14 +68,15 @@ static void a_uri_gives_its_user_hosts_and_settings(trl_test *test) {
 
 /**
  * Verifies: [CLIENT The connection URI] a URI of another scheme, of a
- * path, of a key that names no setting, of a pair without `=`, or of a
+ * path of more than one segment, of a key that names no setting, of a pair without `=`, or of a
  * `%` not followed by two hexadecimal digits is refused (SQLSTATE 08001);
- * so is a word no setting takes, a port that is no number, and no user
+ * so is a word no setting takes, a port that is no number, a TLS version
+ * other than 1.2 or 1.3, a key exchange naming a group none has, and no user
  * [CLIENT Where settings come from].
  */
 static void a_malformed_uri_or_setting_is_refused(trl_test *test) {
     static const char *const unread[] = {
-        "other://a@b",      "turborel://a@b/db", "turborel://a@b/?colour=red", "turborel://a@b/?tls_mode",
+        "other://a@b",      "turborel://a@b/db/more", "turborel://a@b/?colour=red", "turborel://a@b/?tls_mode",
         "turborel://a%4@b", "turborel://a%ff@b",
     };
     for (size_t i = 0U; i < sizeof unread / sizeof unread[0]; ++i) {
@@ -85,10 +86,9 @@ static void a_malformed_uri_or_setting_is_refused(trl_test *test) {
         trl_options_free(options);
     }
     static const char *const unlaid[] = {
-        "turborel://a@b/?tls_mode=always",
-        "turborel://a@b:port",
-        "turborel://a@b/?connect_timeout=-1",
-        "turborel://b",
+        "turborel://a@b/?tls_mode=always",       "turborel://a@b:port",
+        "turborel://a@b/?connect_timeout=-1",    "turborel://b",
+        "turborel://a@b/?tls_least_version=1.1", "turborel://a@b/?tls_key_exchange=X25519,NOPE",
     };
     environment none = {{NULL}, {NULL}, 0U};
     for (size_t i = 0U; i < sizeof unlaid / sizeof unlaid[0]; ++i) {
@@ -259,6 +259,8 @@ static void the_environment_and_words_are_read(trl_test *test) {
         "TURBOREL_SERVICE",
         "TURBOREL_SERVICE_FILE",
         "TURBOREL_PASSFILE",
+        "TURBOREL_DATABASE",
+        "TURBOREL_ROLE",
     };
     static const char *const keys[] = {
         TRL_SETTING_HOST,
@@ -271,6 +273,8 @@ static void the_environment_and_words_are_read(trl_test *test) {
         TRL_SETTING_SERVICE,
         TRL_SETTING_SERVICE_FILE,
         TRL_SETTING_PASSFILE,
+        TRL_SETTING_DATABASE,
+        TRL_SETTING_ROLE,
     };
     environment every = {{NULL}, {NULL}, 0U};
     for (size_t i = 0U; i < sizeof variables / sizeof variables[0]; ++i) {
@@ -426,10 +430,31 @@ static void null_arguments_are_refused(trl_test *test) {
     trl_settings_free(NULL);
 }
 
+/**
+ * Verifies: [CLIENT The connection URI] the path names the database, as
+ * the setting `database` does, percent-decoded; empty, or / alone, names
+ * none; `role`, `tls_least_version` and `tls_key_exchange` are settings of
+ * the query [CLIENT Where settings come from].
+ */
+static void a_uri_names_its_database(trl_test *test) {
+    trl_settings *settings = NULL;
+    TRL_CHECK(test, trl_settings_from_uri("turborel://ann@b/SALES%5F2026?role=CLERK", &settings) == TRL_OK &&
+                        strcmp(trl_settings_get(settings, TRL_SETTING_DATABASE), "SALES_2026") == 0 &&
+                        strcmp(trl_settings_get(settings, TRL_SETTING_ROLE), "CLERK") == 0);
+    trl_settings_free(settings);
+    static const char *const none[] = {"turborel://ann@b/", "turborel://ann@b", "turborel://ann@b/?role="};
+    for (size_t i = 0U; i < sizeof none / sizeof none[0]; ++i) {
+        TRL_CHECK(test, trl_settings_from_uri(none[i], &settings) == TRL_OK &&
+                            trl_settings_get(settings, TRL_SETTING_DATABASE) == NULL);
+        trl_settings_free(settings);
+    }
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(a_uri_gives_its_user_hosts_and_settings),
         TRL_TEST_CASE(a_malformed_uri_or_setting_is_refused),
+        TRL_TEST_CASE(a_uri_names_its_database),
         TRL_TEST_CASE(settings_are_laid_program_service_environment_default),
         TRL_TEST_CASE(a_service_file_is_read_by_section),
         TRL_TEST_CASE(a_password_file_matches_by_host_port_and_user),

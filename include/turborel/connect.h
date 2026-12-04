@@ -16,6 +16,7 @@
 
 #include "turborel/base.h"
 #include "turborel/failure.h"
+#include "turborel/tls.h" // IWYU pragma: export
 
 #include <stddef.h>
 #include <stdint.h>
@@ -92,78 +93,6 @@ extern "C" {
 #define TRL_CAPABILITY_DATABASE "database"
 /** @brief The capability that says Hello and ChangeUser may name the role the session sets, tail 22 *(extension)*. */
 #define TRL_CAPABILITY_ROLE "role"
-
-/**
- * @brief TLS settings: the certificate authorities trusted, and the
- * certificate the client presents, if any.
- *
- * Each target made of them shares them, so they are set before the
- * first target is made; a change after is refused.
- */
-typedef struct trl_tls trl_tls;
-
-/**
- * @brief Makes TLS settings that trust no authority yet, of TLS 1.2 and
- * 1.3, checking the server's certificate and its name.
- *
- * @param out Where the settings go. On TRL_FAILED they are made, holding
- * the failure (a library built without TLS); free them either way.
- * @return TRL_OK; TRL_FAILED; TRL_INVALID_ARGUMENT if `out` is null;
- * TRL_NO_MEMORY, with nothing made.
- */
-TRL_API trl_status trl_tls_new(trl_tls **out);
-
-/**
- * @brief Trusts the certificate authorities of a PEM file.
- *
- * @param tls The settings.
- * @param path The file.
- * @return TRL_OK; TRL_FAILED if the file cannot be read or holds no
- * certificate (SQLSTATE 08006); TRL_INVALID_ARGUMENT if a pointer is null.
- */
-TRL_API trl_status trl_tls_trust_file(trl_tls *tls, const char *path);
-
-/**
- * @brief Trusts the platform's certificate authorities, as turborel-client
- * takes them: its store, on macOS the keychain's trust settings of the
- * user, the administrator and the system; or the files SSL_CERT_FILE and
- * SSL_CERT_DIR name instead, if either is set, SSL_CERT_DIR a list of
- * directories apart by the platform's separator, each regular file of each
- * read, one that cannot be read passed over.
- *
- * @param tls The settings.
- * @return TRL_OK; TRL_FAILED if they cannot be had; TRL_INVALID_ARGUMENT
- * if `tls` is null.
- */
-TRL_API trl_status trl_tls_trust_platform(trl_tls *tls);
-
-/**
- * @brief Presents a certificate chain and its private key, of two PEM
- * files, as the mechanism `certificate` needs.
- *
- * @param tls The settings.
- * @param chain The file of the certificate chain, the client's first.
- * @param key The file of its private key.
- * @return TRL_OK; TRL_FAILED if either cannot be read or the key does not
- * fit the certificate; TRL_INVALID_ARGUMENT if a pointer is null.
- */
-TRL_API trl_status trl_tls_present(trl_tls *tls, const char *chain, const char *key);
-
-/**
- * @brief The settings' last failure.
- *
- * @param tls The settings.
- * @return The failure, owned by the settings; null if `tls` is null.
- */
-TRL_API const trl_failure *trl_tls_failure(const trl_tls *tls);
-
-/**
- * @brief Frees the program's hold of the settings; each target made of
- * them keeps its own.
- *
- * @param tls The settings; null does nothing.
- */
-TRL_API void trl_tls_free(trl_tls *tls);
 
 /** @brief Where a server is: TCP, a Unix socket or named pipe, or TLS. */
 typedef struct trl_target trl_target;
@@ -518,6 +447,33 @@ TRL_API trl_status trl_conn_options_compress_from(trl_conn_options *options, siz
  * @return TRL_OK; TRL_INVALID_ARGUMENT if `options` is null.
  */
 TRL_API trl_status trl_conn_options_timeouts(trl_conn_options *options, uint32_t connect_ms, uint32_t read_ms);
+
+/**
+ * @brief The database the connection signs in to *(extension)*: Hello's
+ * tail 21, which every server of this release reads, `database` granted
+ * or not. The server reads it as an identifier; one it does not serve is
+ * refused before the user is proved (SQLSTATE 08004).
+ *
+ * @param options The options.
+ * @param database The database; null or empty for the server's default.
+ * @return TRL_OK; TRL_INVALID_ARGUMENT if `options` is null; TRL_NO_MEMORY,
+ * nothing changed.
+ */
+TRL_API trl_status trl_conn_options_database(trl_conn_options *options, const char *database);
+
+/**
+ * @brief The role the session sets as it signs in, as SET ROLE of it
+ * would, over the user's default role *(extension)*: Hello's tail 22,
+ * which every server of this release reads, `role` granted or not. One
+ * that is none, or granted neither to the user nor to PUBLIC, refuses the
+ * login (SQLSTATE 0P000), and a Reset sets it again.
+ *
+ * @param options The options.
+ * @param role The role; null or empty for the user's default role.
+ * @return TRL_OK; TRL_INVALID_ARGUMENT if `options` is null; TRL_NO_MEMORY,
+ * nothing changed.
+ */
+TRL_API trl_status trl_conn_options_role(trl_conn_options *options, const char *role);
 
 /**
  * @brief Frees options.

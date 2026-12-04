@@ -196,6 +196,9 @@ static trl_status over_tls(bool tls12, trl_mechanism *mechanism, fake *f, trl_co
     trl_tls *tls = NULL;
     (void)trl_tls_new(&tls);
     (void)trl_tls_trust_file(tls, DIR "/ca.pem");
+    if (tls12) {
+        (void)trl_tls_least_version(tls, "1.2");
+    }
     trl_target *target = NULL;
     trl_status made = TRL_FAILED;
     if (fake_start_tls(f, FAKE_READY, 1, DIR, tls12) &&
@@ -352,6 +355,65 @@ static void null_arguments_are_refused(trl_test *test) {
     trl_target_free(NULL);
 }
 
+/* The text of the file at `path`, into `out` of `capacity`; its length, 0 if it cannot be read. */
+static size_t text_of_file(const char *path, char *out, size_t capacity) {
+    FILE *file = fopen(path, "rb");
+    size_t length = file == NULL ? 0U : fread(out, 1U, capacity - 1U, file);
+    if (file != NULL) {
+        (void)fclose(file);
+    }
+    out[length] = '\0';
+    return length;
+}
+
+/**
+ * Verifies: [CLIENT Connecting] TLS 1.3 alone unless 1.2 is allowed, so a
+ * server of TLS 1.2 alone is refused in the handshake; a version other than
+ * 1.2 or 1.3, or a key exchange list naming no group, refused (SQLSTATE
+ * 08001); the ML-KEM and classical groups offered in an order given; a
+ * certificate chain and key held in memory presented, text that is none
+ * refused; settings a target holds changing no more.
+ */
+static void versions_groups_and_certificates_in_memory(trl_test *test) {
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    trl_tls *tls = NULL;
+    (void)trl_tls_new(&tls);
+    (void)trl_tls_trust_file(tls, DIR "/ca.pem");
+    fake f;
+    trl_target *target = NULL;
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, fake_start_tls(&f, FAKE_READY, 1, DIR, true) &&
+                        trl_target_tls("127.0.0.1", f.port, "localhost", tls, &target) == TRL_OK &&
+                        trl_connect(target, "ann", trust, NULL, &conn) == TRL_FAILED);
+    trl_conn_free(conn);
+    trl_target_free(target);
+    fake_stop(&f);
+    TRL_CHECK(test,
+              trl_tls_least_version(tls, "1.2") == TRL_FAILED && trl_tls_key_exchange(tls, "X25519") == TRL_FAILED);
+    trl_tls_free(tls);
+    (void)trl_tls_new(&tls);
+    TRL_CHECK(test, trl_tls_least_version(tls, "1.1") == TRL_FAILED &&
+                        strcmp(trl_failure_sqlstate(trl_tls_failure(tls)), "08001") == 0);
+    TRL_CHECK(test, trl_tls_key_exchange(tls, "X25519,NOPE") == TRL_FAILED &&
+                        trl_tls_key_exchange(tls, "") == TRL_FAILED &&
+                        strcmp(trl_failure_sqlstate(trl_tls_failure(tls)), "08001") == 0);
+    TRL_CHECK(test, trl_tls_key_exchange(tls, "MLKEM1024,SECP384R1,X25519MLKEM768") == TRL_OK &&
+                        trl_tls_least_version(tls, "1.3") == TRL_OK);
+    static char chain[8192];
+    static char key[8192];
+    size_t chain_length = text_of_file(DIR "/client.pem", chain, sizeof chain);
+    size_t key_length = text_of_file(DIR "/client.key", key, sizeof key);
+    TRL_CHECK(test, chain_length > 0U && key_length > 0U &&
+                        trl_tls_present_pem(tls, chain, chain_length, key, key_length) == TRL_OK);
+    TRL_CHECK(test, trl_tls_present_pem(tls, "no", 2U, key, key_length) == TRL_FAILED &&
+                        trl_tls_present_pem(NULL, chain, chain_length, key, key_length) == TRL_INVALID_ARGUMENT &&
+                        trl_tls_least_version(NULL, "1.2") == TRL_INVALID_ARGUMENT &&
+                        trl_tls_key_exchange(tls, NULL) == TRL_INVALID_ARGUMENT);
+    trl_tls_free(tls);
+    trl_mechanism_free(trust);
+}
+
 int main(int argc, char **argv) {
     /* The directory is made by CMake as the test is set up. */
     if (!certs_make(DIR)) {
@@ -361,7 +423,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(files_are_read_or_refused),        TRL_TEST_CASE(a_target_needs_an_authority),
         TRL_TEST_CASE(a_handshake_fails_as_it_should),   TRL_TEST_CASE(a_session_runs_over_tls),
         TRL_TEST_CASE(scram_names_its_binding_over_tls), TRL_TEST_CASE(a_programs_own_tls_stream_is_bound),
-        TRL_TEST_CASE(null_arguments_are_refused),
+        TRL_TEST_CASE(null_arguments_are_refused),       TRL_TEST_CASE(versions_groups_and_certificates_in_memory),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

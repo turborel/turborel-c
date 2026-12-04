@@ -64,6 +64,14 @@ extern "C" {
 #define TRL_SETTING_TLS_KEY "tls_key"
 /** @brief See TRL_SETTING_HOST. */
 #define TRL_SETTING_SERVER_NAME "server_name"
+/** @brief See TRL_SETTING_HOST. */
+#define TRL_SETTING_TLS_LEAST_VERSION "tls_least_version"
+/** @brief See TRL_SETTING_HOST. */
+#define TRL_SETTING_TLS_KEY_EXCHANGE "tls_key_exchange"
+/** @brief See TRL_SETTING_HOST. */
+#define TRL_SETTING_DATABASE "database"
+/** @brief See TRL_SETTING_HOST. */
+#define TRL_SETTING_ROLE "role"
 
 /** @brief The port of the native protocol, where a server listens unless told otherwise. */
 #define TRL_DEFAULT_PORT 7422
@@ -375,6 +383,24 @@ TRL_API trl_status trl_settings_connect(const trl_settings *settings, trl_conn *
  * @return As trl_settings_connect() returns.
  */
 TRL_API trl_status trl_connect_uri(const char *uri, trl_conn **out);
+
+/**
+ * @brief Presents a client certificate chain and its key held in memory,
+ * as PEM text, in place of the files `tls_certificate` and `tls_key` name,
+ * never written to a file; copied, the key cleansed as it is dropped. A
+ * second call replaces them, for the connections made after.
+ *
+ * @param settings The settings.
+ * @param chain The chain's PEM text, the client's certificate first.
+ * @param chain_length Its octets.
+ * @param key The private key's PEM text.
+ * @param key_length Its octets.
+ * @return TRL_OK; TRL_INVALID_ARGUMENT if a pointer is null;
+ * TRL_NO_MEMORY, nothing changed. Text that is no certificate, or a key
+ * that does not fit it, fails each connection made by the settings.
+ */
+TRL_API trl_status trl_settings_present_pem(trl_settings *settings, const char *chain, size_t chain_length,
+                                            const char *key, size_t key_length);
 
 /**
  * @brief Frees settings, and their hold of their key cache.

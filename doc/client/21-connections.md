@@ -60,7 +60,8 @@ failed.
 ### NAME
 
 `trl_tls_new`, `trl_tls_trust_file`, `trl_tls_trust_platform`,
-`trl_tls_present`, `trl_tls_failure`, `trl_tls_free`: TLS settings.
+`trl_tls_present`, `trl_tls_present_pem`, `trl_tls_least_version`,
+`trl_tls_key_exchange`, `trl_tls_failure`, `trl_tls_free`: TLS settings.
 
 ### SYNOPSIS
 
@@ -69,15 +70,24 @@ trl_status trl_tls_new(trl_tls **out);
 trl_status trl_tls_trust_file(trl_tls *tls, const char *path);
 trl_status trl_tls_trust_platform(trl_tls *tls);
 trl_status trl_tls_present(trl_tls *tls, const char *chain, const char *key);
+trl_status trl_tls_present_pem(trl_tls *tls, const char *chain, size_t chain_length, const char *key,
+                               size_t key_length);
+trl_status trl_tls_least_version(trl_tls *tls, const char *version);
+trl_status trl_tls_key_exchange(trl_tls *tls, const char *list);
 const trl_failure *trl_tls_failure(const trl_tls *tls);
 void trl_tls_free(trl_tls *tls);
 ```
 
 ### DESCRIPTION
 
-Settings of TLS 1.2 and 1.3 that check the server's certificate and
+Settings of TLS 1.3 alone that check the server's certificate and
 name, of the TLS library the driver was built with (OpenSSL 3.5 or
-later, or AWS-LC). `trl_tls_trust_file` trusts the authorities of a PEM
+later, or AWS-LC). `trl_tls_least_version` of "1.2" takes TLS 1.2 too.
+`trl_tls_key_exchange` names the key exchange groups offered, by commas,
+in order, of X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024,
+X25519, SECP256R1 and SECP384R1, X25519MLKEM768,X25519,SECP256R1,SECP384R1
+unless told; a group the TLS library lacks, as one without ML-KEM lacks
+those, is left out, and a list it has none of is refused. `trl_tls_trust_file` trusts the authorities of a PEM
 file; `trl_tls_trust_platform` the platform's, as turborel-client
 takes them: on macOS the keychain's trust settings, the user's over the
 administrator's over the system's; on Windows the system store; the TLS
@@ -86,14 +96,16 @@ files SSL_CERT_FILE and SSL_CERT_DIR name if either is set, SSL_CERT_DIR
 a list of directories apart by the platform's separator, `:` or `;`,
 each regular file of each read, one that cannot be read passed over.
 None at all trusted is a failure. `trl_tls_present` presents a certificate chain and its key, of
-two PEM files [CLIENT Connecting]. A target made of the settings holds
+two PEM files [CLIENT Connecting]; `trl_tls_present_pem` of PEM text
+held in memory, written to no file. A target made of the settings holds
 them; they change no more after.
 
 ### ERRORS
 
 `TRL_FAILED`, SQLSTATE 08006, of a file that cannot be read, one of no
 certificate, a key that does not fit its certificate, or no platform
-authority; SQLCODE -910, SQLSTATE TB910, of settings a target holds;
+authority; SQLSTATE 08001 of a version other than 1.2 or 1.3, or a key
+exchange list naming a group none has, or none the TLS library has; SQLCODE -910, SQLSTATE TB910, of settings a target holds;
 SQLCODE -900, SQLSTATE 0A000, from `trl_tls_new` in a library built
 without a TLS library.
 
@@ -203,8 +215,9 @@ given it holds it, and the last holder frees it.
 `trl_conn_options_new`, `trl_conn_options_ask_none`,
 `trl_conn_options_ask`, `trl_conn_options_attribute`,
 `trl_conn_options_compress_from`, `trl_conn_options_timeouts`,
-`trl_conn_options_free`: what a connection asks for, and how long it
-waits.
+`trl_conn_options_database`, `trl_conn_options_role`,
+`trl_conn_options_free`: what a connection asks for, what it signs in
+to, and how long it waits.
 
 ### SYNOPSIS
 
@@ -219,6 +232,8 @@ trl_status trl_conn_options_ask(trl_conn_options *options, const char *capabilit
 trl_status trl_conn_options_attribute(trl_conn_options *options, const char *name, const char *value);
 trl_status trl_conn_options_compress_from(trl_conn_options *options, size_t bytes);
 trl_status trl_conn_options_timeouts(trl_conn_options *options, uint32_t connect_ms, uint32_t read_ms);
+trl_status trl_conn_options_database(trl_conn_options *options, const char *database);
+trl_status trl_conn_options_role(trl_conn_options *options, const char *role);
 void trl_conn_options_free(trl_conn_options *options);
 ```
 
@@ -231,7 +246,14 @@ compress frames of 1,024 bytes or more once compression is granted, wait
 have no read timeout [CLIENT Timeouts]. `TRL_CAPABILITY_` names each
 capability. A connection attribute is carried in Hello's tail, which
 every server reads [PROTOCOL Hello 'H']. A library built without zlib
-never asks for compression.
+never asks for compression. `trl_conn_options_database` names the
+database the connection signs in to, Hello's tail 21, and
+`trl_conn_options_role` the role its session sets as SET ROLE of it
+would, tail 22 *(extension)*; every server of this release reads both,
+`database` and `role` granted or not. A database the server does not
+serve is refused before the user is proved (SQLSTATE 08004), and a role
+that is none, or granted neither to the user nor to PUBLIC, refuses the
+login (SQLSTATE 0P000); a Reset sets the role again.
 
 ### ERRORS
 
@@ -295,7 +317,13 @@ connection's attributes; then each Challenge answered, until Ready, or
 an Error that refuses the login. Ready gives the session's authorization
 identifier, the key that cancels its statements, which the connection
 keeps secret, the capabilities granted, in the protocol's order, a name
-the protocol does not have passed over, and the server's product. Ready is never compressed; once compression is
+the protocol does not have passed over, and the server's product. A
+Status or a Notice before Ready is kept, as of the user's default role
+passed over (01T03). A Hello that cannot be written, as of a server that
+refused before reading it, is read past for the one frame the server
+may have sent, and an Error there is the refusal
+[PROTOCOL A refusal before Hello]; an Error of 08T01 is never retried
+[PROTOCOL A refusal not to be retried]. Ready is never compressed; once compression is
 granted, frames are compressed both ways, and a compressed frame
 received when it was not loses the connection
 [PROTOCOL Compressed frames].

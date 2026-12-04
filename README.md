@@ -23,8 +23,10 @@ version 1, which it speaks itself, in C17, with no Rust code of Turborel's linke
 
 Its standard interface is a C API of connections, statements and results, and an ODBC 3.x driver over it. Beneath it is a low-level
 client built to do all that Turborel's own client library,
-turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS,
-SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
+turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
+1.3 with ML-KEM key exchange where the TLS library has it, a client
+certificate from files or held in memory, SCRAM-SHA-256 and
+SCRAM-SHA-256-PLUS, the database and the role a session signs in to, prepared statements and cursors,
 a CALL's parameter modes and its OUT values, the routine debugger, large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines
 and pools.

@@ -19,7 +19,8 @@ layer of connection settings, as text.
 /* and TRL_SETTING_PORT, _USER, _PASSWORD, _TLS_MODE, _CHANNEL_BINDING,
    _APPLICATION_NAME, _CONNECT_TIMEOUT, _SERVICE, _SERVICE_FILE, _PASSFILE,
    _TARGET, _LOAD_BALANCE, _TLS_ROOTS, _TLS_SYSTEM_ROOTS, _TLS_CERTIFICATE,
-   _TLS_KEY, _SERVER_NAME */
+   _TLS_KEY, _SERVER_NAME, _TLS_LEAST_VERSION, _TLS_KEY_EXCHANGE, _DATABASE,
+   _ROLE */
 #define TRL_DEFAULT_PORT 7422
 #define TRL_DEFAULT_HOST "localhost"
 #define TRL_URI_SCHEME "turborel://"
@@ -40,19 +41,20 @@ A layer holds settings by name, each a setting of
 connection URI into one [CLIENT The connection URI]:
 
 ```text
-turborel://[user[:password]@][host[:port][,host[:port]]...][/][?setting=value[&setting=value]...]
+turborel://[user[:password]@][host[:port][,host[:port]]...][/[database]][?setting=value[&setting=value]...]
 ```
 
 Its user, password, hosts and values are percent-encoded, so `p%40ss`
 is the password `p@ss` and `%2Frun%2Fturborel.sock` a Unix socket; an
-IPv6 address is written in brackets. A server serves one database, so
-the URI names none, and has no path but `/`.
+IPv6 address is written in brackets. The path names the database, as
+the setting `database` does, percent-encoded; empty, or `/` alone, names
+none, the server's default.
 
 ### ERRORS
 
 `TRL_INVALID_ARGUMENT` of a null pointer; `TRL_NO_MEMORY`. `TRL_FAILED`,
 SQLSTATE 08001, the layer's failure: a key that names no setting; of a
-URI, another scheme, a path, a pair without `=`, a `%` not followed by
+URI, another scheme, a path of more than one segment, a pair without `=`, a `%` not followed by
 two hexadecimal digits, or octets not UTF-8 once decoded.
 
 ## Settings
@@ -66,7 +68,8 @@ two hexadecimal digits, or octets not UTF-8 once decoded.
 `trl_settings_channel_binding`, `trl_settings_connect_timeout`,
 `trl_settings_target`, `trl_settings_load_balance`,
 `trl_settings_tls_system_roots`, `trl_settings_password_for`,
-`trl_settings_key_cache`, `trl_settings_free`: settings laid.
+`trl_settings_key_cache`, `trl_settings_present_pem`,
+`trl_settings_free`: settings laid.
 
 ### SYNOPSIS
 
@@ -96,6 +99,8 @@ bool trl_settings_tls_system_roots(const trl_settings *settings);
 bool trl_settings_password_for(const trl_settings *settings, size_t host, char *out, size_t capacity,
                                size_t *length);
 trl_key_cache *trl_settings_key_cache(const trl_settings *settings);
+trl_status trl_settings_present_pem(trl_settings *settings, const char *chain, size_t chain_length,
+                                    const char *key, size_t key_length);
 void trl_settings_free(trl_settings *settings);
 ```
 
@@ -180,13 +185,20 @@ connect timeout [CLIENT Several servers]. A server reached, logged in to
 and of the role `target` asks is kept; one that cannot be reached,
 refuses the user, refuses the login for now (SQLSTATE 08004, as while
 its database is opened again), or is of another role is left, and the
-next tried. A
+next tried. One that refuses as its database is held REFUSED (SQLSTATE
+08T01) ends the connecting at once, its refusal given as the server
+told it, and no server after it is tried [CLIENT Several servers]. A
 password is proved by SCRAM-SHA-256, its channel bound as
 `channel_binding` says, its keys kept in the settings' cache; with none,
-the certificate `tls_certificate` names is presented; else the user is
-trusted. A secret mechanism is refused over plain TCP before anything is
-sent. The connection asks for every capability but compression, and
-gives `application_name` as the connection attribute `application`.
+the certificate held in memory by `trl_settings_present_pem` is
+presented, or else the one `tls_certificate` names; else the user is
+trusted. `trl_settings_present_pem` copies a chain and its key, PEM
+text, never written to a file, and a second call replaces them for the
+connections made after. A secret mechanism is refused over plain TCP
+before anything is sent. The connection asks for every capability but
+compression, gives `application_name` as the connection attribute
+`application`, and signs in to `database` with `role`, each as
+[Connections](21-connections.md) describes.
 
 TLS is used as `tls_mode` says [CLIENT TLS by mode]: `disable` never;
 `prefer` if the server takes it, else plain TCP, a server reached whose
@@ -194,8 +206,10 @@ handshake fails connected to again over plain TCP; `require` always;
 and these three do not check the server's certificate but that the
 server holds its key. `verify-ca` checks the certificate against the
 authorities `tls_roots` and `tls_system_roots` trust, `verify-full` its
-name too, `server_name`'s, else the host's. A Unix socket or a named pipe
-uses none. `channel_binding=require` refuses, before anything is sent,
+name too, `server_name`'s, else the host's. TLS is 1.3 alone, 1.2 too
+where `tls_least_version` is 1.2, and the key exchange groups offered
+are `tls_key_exchange`'s, in its order, those the TLS library lacks left
+out [CLIENT Connecting]. A Unix socket or a named pipe uses none. `channel_binding=require` refuses, before anything is sent,
 a connection not over TLS or a password not proved by SCRAM.
 
 Settings may connect from several threads at once; their connections
