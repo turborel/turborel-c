@@ -39,6 +39,9 @@ bool trl_conn_completion(trl_conn *conn) {
     return false;
 }
 
+/* The SQLSTATE of a role that is none or granted no more. */
+#define TRL_SQLSTATE_ROLE_REFUSED "0P000"
+
 trl_status trl_conn_reset(trl_conn *conn) {
     if (conn == NULL) {
         return TRL_INVALID_ARGUMENT;
@@ -51,7 +54,15 @@ trl_status trl_conn_reset(trl_conn *conn) {
         (void)trl_conn_codec_failed(conn, &error);
         return TRL_FAILED;
     }
-    return trl_conn_send(conn) && trl_conn_completion(conn) ? TRL_OK : TRL_FAILED;
+    if (trl_conn_send(conn) && trl_conn_completion(conn)) {
+        return TRL_OK;
+    }
+    /* A named role granted no more refuses the Reset, and the server closes
+       the connection [PROTOCOL Reset 'W']. */
+    if (!conn->lost && strcmp(trl_failure_sqlstate(&conn->failure), TRL_SQLSTATE_ROLE_REFUSED) == 0) {
+        trl_conn_lose(conn, &conn->failure);
+    }
+    return TRL_FAILED;
 }
 
 /* Keeps what Ready told of the renewed session: its authorization

@@ -195,7 +195,9 @@ TRL_API void trl_conn_clear_notices(trl_conn *conn);
  * its user kept.
  *
  * @param conn The connection.
- * @return TRL_OK; TRL_FAILED, sending nothing if `reset` was not granted;
+ * @return TRL_OK; TRL_FAILED, sending nothing if `reset` was not granted,
+ * or with SQLSTATE 0P000 of a role the session signed in with granted no
+ * more, which loses the connection as the server closes it;
  * TRL_INVALID_ARGUMENT.
  */
 TRL_API trl_status trl_conn_reset(trl_conn *conn);

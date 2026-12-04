@@ -436,7 +436,8 @@ static trl_conn *by_uri(const char *query, char sqlstate[6]) {
  * the setting `role`, set as SET ROLE of it would, one not granted refusing
  * the login (SQLSTATE 0P000), set again by a Reset; a database the server does not serve,
  * named by the URI's path, refused (08004); a ChangeUser naming a role for
- * the new session, with `role` granted; a default role granted no more
+ * the new session, with `role` granted, a Reset after refused (0P000)
+ * once it is granted no more, the connection lost at once; a default role granted no more
  * passed over, told by a Notice of 01T03 before Ready
  * [PROTOCOL Hello 'H'] [PROTOCOL ChangeUser 'U'] [PROTOCOL Opening a connection].
  */
@@ -460,6 +461,9 @@ static void a_session_signs_in_to_its_database_and_role(trl_test *test) {
     trl_conn *changed = live_trusted(NULL);
     TRL_CHECK(test, trl_conn_change_user_role(changed, "carol", trust, "CLERK") == TRL_OK &&
                         current_role_is(changed, "CLERK"));
+    TRL_CHECK(test, run(owner, "REVOKE CLERK FROM CAROL RESTRICT") && run(owner, "COMMIT"));
+    TRL_CHECK(test, trl_conn_reset(changed) == TRL_FAILED && trl_conn_is_lost(changed) &&
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(changed)), "0P000") == 0);
     trl_conn_free(changed);
     TRL_CHECK(test, run(owner, "REVOKE AUDITOR FROM CAROL RESTRICT") && run(owner, "COMMIT"));
     trl_conn *passed_over = live_trusted(NULL);

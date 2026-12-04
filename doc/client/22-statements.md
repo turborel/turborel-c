@@ -514,6 +514,8 @@ Notice 01T01 if one was active; the prepared statements, cursors, a
 copy, temporary tables and settings gone, a Status of each setting
 told; the authentication and the cancel key kept; then a Complete
 saying no transaction is active [PROTOCOL Reset 'W']. It needs `reset`.
+A role the session signed in with, granted no more, refuses the Reset
+(SQLSTATE 0P000), and the connection is lost as the server closes it.
 
 `trl_conn_change_user` sends ChangeUser with the mechanism's first
 bytes, then answers each Challenge as a login does. Accepted, the
