@@ -15,7 +15,7 @@
 /** @brief Room for a path. */
 #define PATH_BYTES 512U
 /** @brief The most variables a test's environment holds. */
-#define MOST_VARIABLES 12U
+#define MOST_VARIABLES 16U
 
 /** @brief An environment of the test's own: names and values. */
 typedef struct environment {

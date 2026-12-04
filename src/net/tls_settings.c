@@ -404,7 +404,8 @@ trl_status trl_tls_new(trl_tls **out) {
     }
     trl_failure_init(&(*out)->failure);
     trl_failure_set(&(*out)->failure, TRL_SQLCODE_UNSUPPORTED, TRL_SQLSTATE_UNSUPPORTED,
-                    "TLS needs a TLS library, and this library was built without one");
+                    "TLS needs a TLS library, and this library was built without one: build it with one, or choose "
+                    "tls_mode disable knowingly");
     return TRL_FAILED;
 }
 

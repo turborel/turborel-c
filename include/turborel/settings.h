@@ -273,20 +273,37 @@ TRL_API const char *trl_settings_user(const trl_settings *settings);
 TRL_API const char *trl_settings_get(const trl_settings *settings, const char *key);
 
 /**
- * @brief How TLS is used.
+ * @brief How TLS is used: `verify-full` unless the settings name a weaker
+ * mode; a Unix socket or a named pipe uses none whatever the mode.
  *
  * @param settings The settings.
- * @return The mode; TRL_TLS_PREFER of null settings.
+ * @return The mode; TRL_TLS_VERIFY_FULL of null settings.
  */
 TRL_API trl_tls_mode trl_settings_tls_mode(const trl_settings *settings);
 
 /**
- * @brief Whether SCRAM binds its channel.
+ * @brief Whether SCRAM over TLS binds its channel, as
+ * trl_settings_binding_for() gives it of SCRAM over TLS.
  *
  * @param settings The settings.
- * @return How; TRL_CHANNEL_BINDING_PREFER of null settings.
+ * @return How; TRL_CHANNEL_BINDING_REQUIRE of null settings.
  */
 TRL_API trl_channel_binding trl_settings_channel_binding(const trl_settings *settings);
+
+/**
+ * @brief The channel binding of a connection whose mechanism binds one if
+ * `binds`, over TLS if `over_tls`: the one `channel_binding` names; else
+ * `require` where a mechanism that binds runs over TLS whose certificate
+ * the mode verifies, as `verify-ca` and `verify-full` do, so a binding
+ * refused there is a server in the middle refused; else `prefer`, a
+ * weaker mode chosen knowingly.
+ *
+ * @param settings The settings; null gives `require`.
+ * @param binds Whether the mechanism binds one, as SCRAM does.
+ * @param over_tls Whether the connection is over TLS.
+ * @return The binding.
+ */
+TRL_API trl_channel_binding trl_settings_binding_for(const trl_settings *settings, bool binds, bool over_tls);
 
 /**
  * @brief How long each step of connecting waits.

@@ -146,7 +146,14 @@ static bool trusted(const trl_settings *settings, trl_tls *tls, trl_failure *fai
         return tls_failed(tls, failure);
     }
     if (roots == NULL && !settings->system_roots) {
-        trl_failure_broken(failure, "no certificate authority is trusted: name a file of them, or the platform's");
+        char message[TRL_FAILURE_MESSAGE_BYTES];
+        trl_format(message, sizeof message,
+                   "no certificate authority is trusted, and tls_mode %s verifies the server's certificate: name "
+                   "the PEM file of the authority that signed it by tls_roots, or trust the platform's by "
+                   "tls_system_roots, or choose a weaker tls_mode knowingly, as require, which encrypts without "
+                   "verifying, or disable, which is plain TCP",
+                   settings->tls_mode == TRL_TLS_VERIFY_CA ? "verify-ca" : "verify-full");
+        trl_failure_broken(failure, message);
         return false;
     }
     return true;
@@ -235,7 +242,9 @@ static trl_mechanism *proof(const attempt *a, size_t host, bool secured, trl_fai
 #ifdef TRL_HAVE_TLS
     if (given) {
         made = trl_mechanism_scram(password, &mechanism);
-        made = made == TRL_OK ? trl_mechanism_scram_channel_binding(mechanism, settings->channel_binding) : made;
+        made = made == TRL_OK
+                   ? trl_mechanism_scram_channel_binding(mechanism, trl_settings_binding_for(settings, true, secured))
+                   : made;
         made = made == TRL_OK ? trl_mechanism_scram_key_cache(mechanism, settings->key_cache) : made;
         binds = true;
     }
@@ -257,10 +266,11 @@ static trl_mechanism *proof(const attempt *a, size_t host, bool secured, trl_fai
         trl_failure_no_memory(failure);
         return NULL;
     }
-    if (settings->channel_binding == TRL_CHANNEL_BINDING_REQUIRE && !(binds && secured)) {
+    if (trl_settings_binding_for(settings, binds, secured) == TRL_CHANNEL_BINDING_REQUIRE && !(binds && secured)) {
         trl_mechanism_free(mechanism);
         trl_failure_set(failure, TRL_SQLCODE_CONNECTION, TRL_SQLSTATE_INVALID_AUTHORIZATION,
-                        "channel binding is required: SCRAM over TLS alone binds one");
+                        "channel binding is required, and this connection is not bound: SCRAM over TLS alone binds "
+                        "one, and channel_binding prefer takes it unbound, chosen knowingly");
         return NULL;
     }
     return mechanism;

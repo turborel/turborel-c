@@ -80,8 +80,10 @@ struct trl_settings {
     size_t host_count;
     /** @brief How TLS is used. */
     trl_tls_mode tls_mode;
-    /** @brief Whether SCRAM binds its channel. */
+    /** @brief Whether SCRAM binds its channel, as the settings name it. */
     trl_channel_binding channel_binding;
+    /** @brief Whether the settings name it; else trl_settings_binding_for() gives it. */
+    bool binding_named;
     /** @brief Milliseconds each step of connecting waits; 0 for no limit. */
     uint32_t connect_ms;
     /** @brief What a server must be. */

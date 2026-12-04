@@ -50,11 +50,29 @@ const char *trl_settings_get(const trl_settings *settings, const char *key) {
 }
 
 trl_tls_mode trl_settings_tls_mode(const trl_settings *settings) {
-    return settings == NULL ? TRL_TLS_PREFER : settings->tls_mode;
+    return settings == NULL ? TRL_TLS_VERIFY_FULL : settings->tls_mode;
+}
+
+/* Whether `mode` verifies the server's certificate. */
+static bool verifies(trl_tls_mode mode) {
+    return mode == TRL_TLS_VERIFY_CA || mode == TRL_TLS_VERIFY_FULL;
 }
 
 trl_channel_binding trl_settings_channel_binding(const trl_settings *settings) {
-    return settings == NULL ? TRL_CHANNEL_BINDING_PREFER : settings->channel_binding;
+    return trl_settings_binding_for(settings, true, true);
+}
+
+trl_channel_binding trl_settings_binding_for(const trl_settings *settings, bool binds, bool over_tls) {
+    if (settings == NULL) {
+        return TRL_CHANNEL_BINDING_REQUIRE;
+    }
+    if (settings->binding_named) {
+        return settings->channel_binding;
+    }
+    /* require where a mechanism that binds runs over TLS the mode
+       verifies, as nothing in the middle can then hold the server's
+       certificate; prefer elsewhere, a weaker mode chosen knowingly. */
+    return binds && over_tls && verifies(settings->tls_mode) ? TRL_CHANNEL_BINDING_REQUIRE : TRL_CHANNEL_BINDING_PREFER;
 }
 
 uint32_t trl_settings_connect_timeout(const trl_settings *settings) {

@@ -308,6 +308,7 @@ static bool words_of(trl_settings *settings, const trl_layer *laid) {
                 word_of(laid, TRL_KEY_TLS_SYSTEM_ROOTS, TRL_WORDS(booleans), &roots, failure);
     settings->tls_mode = (trl_tls_mode)mode;
     settings->channel_binding = (trl_channel_binding)binding;
+    settings->binding_named = laid->values[TRL_KEY_CHANNEL_BINDING] != NULL;
     settings->target = (trl_target_role)target;
     settings->load_balance = (trl_load_balance)balance;
     settings->system_roots = roots != 0;
@@ -390,7 +391,9 @@ static trl_settings *made(void) {
         return NULL;
     }
     trl_failure_init(&settings->failure);
-    settings->tls_mode = TRL_TLS_PREFER;
+    /* verify-full unless the settings name a weaker mode, knowingly; the
+       binding of SCRAM, unless named, that of trl_settings_binding_for(). */
+    settings->tls_mode = TRL_TLS_VERIFY_FULL;
     settings->channel_binding = TRL_CHANNEL_BINDING_PREFER;
     settings->connect_ms = TRL_CONNECT_WITHIN_SECONDS * TRL_MS_SECOND;
     settings->target = TRL_TARGET_ANY;

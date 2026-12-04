@@ -84,7 +84,7 @@ and its values read as text.
 
 int main(void) {
     trl_conn *conn = NULL;
-    if (trl_connect_uri("turborel://ann@localhost:7422", &conn) != TRL_OK) {
+    if (trl_connect_uri("turborel://ann@localhost:7422/?tls_roots=/srv/db/tls/ca.pem", &conn) != TRL_OK) {
         fprintf(stderr, "%s: %s\n", trl_failure_sqlstate(trl_conn_failure(conn)),
                 trl_failure_message(trl_conn_failure(conn)));
         trl_conn_free(conn);
@@ -107,7 +107,12 @@ int main(void) {
 }
 ```
 
-The program is built by `cc first.c $(pkg-config --cflags --libs turborel)`.
+The connection verifies the server's certificate, `tls_mode`
+`verify-full`, the default, against the authority `tls_roots` names;
+`turboreld --dir DB tls init` makes a server such a certificate, its
+authority's in DB/tls/ca.pem. A weaker mode, as `tls_mode=disable` for
+plain TCP, is named knowingly. The program is built by
+`cc first.c $(pkg-config --cflags --libs turborel)`.
 [Installing](doc/user/01-installing.md) runs a whole first program, and
 shows how to register the ODBC driver, `libturborelodbc`, with a driver
 manager.

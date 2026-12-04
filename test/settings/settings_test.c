@@ -149,7 +149,9 @@ static void settings_are_laid_program_service_environment_default(trl_test *test
     TRL_CHECK(test, trl_settings_tls_mode(settings) == TRL_TLS_VERIFY_CA);
     TRL_CHECK(test, strcmp(trl_settings_user(settings), "env-user") == 0);
     TRL_CHECK(test, trl_settings_get(settings, TRL_SETTING_APPLICATION_NAME) == NULL);
-    TRL_CHECK(test, trl_settings_channel_binding(settings) == TRL_CHANNEL_BINDING_PREFER);
+    TRL_CHECK(test, trl_settings_channel_binding(settings) == TRL_CHANNEL_BINDING_REQUIRE &&
+                        trl_settings_binding_for(settings, false, true) == TRL_CHANNEL_BINDING_PREFER &&
+                        trl_settings_binding_for(settings, true, false) == TRL_CHANNEL_BINDING_PREFER);
     trl_settings_free(settings);
     TRL_CHECK(test, trl_options_set(program, TRL_SETTING_SERVICE, "test") == TRL_OK);
     settings = laid(program, &env);
@@ -254,6 +256,7 @@ static void the_environment_and_words_are_read(trl_test *test) {
         "TURBOREL_USER",
         "TURBOREL_PASSWORD",
         "TURBOREL_TLS_MODE",
+        "TURBOREL_TLS_ROOTS",
         "TURBOREL_APPLICATION_NAME",
         "TURBOREL_CONNECT_TIMEOUT",
         "TURBOREL_SERVICE",
@@ -268,6 +271,7 @@ static void the_environment_and_words_are_read(trl_test *test) {
         TRL_SETTING_USER,
         TRL_SETTING_PASSWORD,
         TRL_SETTING_TLS_MODE,
+        TRL_SETTING_TLS_ROOTS,
         TRL_SETTING_APPLICATION_NAME,
         TRL_SETTING_CONNECT_TIMEOUT,
         TRL_SETTING_SERVICE,
@@ -418,8 +422,8 @@ static void null_arguments_are_refused(trl_test *test) {
     TRL_CHECK(test, trl_settings_connect(NULL, NULL) == TRL_INVALID_ARGUMENT);
     TRL_CHECK(test, trl_settings_host_count(NULL) == 0U && trl_settings_host(NULL, 0U, NULL, NULL) == NULL);
     TRL_CHECK(test, trl_settings_user(NULL) == NULL && trl_settings_get(NULL, "host") == NULL);
-    TRL_CHECK(test, trl_settings_tls_mode(NULL) == TRL_TLS_PREFER && trl_settings_target(NULL) == TRL_TARGET_ANY);
-    TRL_CHECK(test, trl_settings_channel_binding(NULL) == TRL_CHANNEL_BINDING_PREFER);
+    TRL_CHECK(test, trl_settings_tls_mode(NULL) == TRL_TLS_VERIFY_FULL && trl_settings_target(NULL) == TRL_TARGET_ANY);
+    TRL_CHECK(test, trl_settings_channel_binding(NULL) == TRL_CHANNEL_BINDING_REQUIRE);
     TRL_CHECK(test,
               trl_settings_load_balance(NULL) == TRL_LOAD_BALANCE_DISABLE && !trl_settings_tls_system_roots(NULL));
     TRL_CHECK(test, trl_settings_connect_timeout(NULL) == 0U && trl_settings_key_cache(NULL) == NULL);
@@ -450,11 +454,37 @@ static void a_uri_names_its_database(trl_test *test) {
     }
 }
 
+/**
+ * Verifies: [CLIENT Where settings come from] `tls_mode` is verify-full
+ * unless named; `channel_binding`, unless named, require for SCRAM over
+ * TLS a mode verifies, prefer over TLS a weaker mode named knowingly;
+ * named, it is as named; TURBOREL_TLS_ROOTS gives `tls_roots`.
+ */
+static void tls_is_verified_and_bound_unless_named(trl_test *test) {
+    trl_settings *settings = NULL;
+    TRL_CHECK(test, trl_settings_from_uri("turborel://ann@db", &settings) == TRL_OK &&
+                        trl_settings_tls_mode(settings) == TRL_TLS_VERIFY_FULL &&
+                        trl_settings_binding_for(settings, true, true) == TRL_CHANNEL_BINDING_REQUIRE);
+    trl_settings_free(settings);
+    TRL_CHECK(test, trl_settings_from_uri("turborel://ann@db/?tls_mode=require", &settings) == TRL_OK &&
+                        trl_settings_binding_for(settings, true, true) == TRL_CHANNEL_BINDING_PREFER);
+    trl_settings_free(settings);
+    TRL_CHECK(test, trl_settings_from_uri("turborel://ann@db/?channel_binding=prefer", &settings) == TRL_OK &&
+                        trl_settings_binding_for(settings, true, true) == TRL_CHANNEL_BINDING_PREFER);
+    trl_settings_free(settings);
+    environment roots = {{"TURBOREL_USER", "TURBOREL_TLS_ROOTS"}, {"ann", "/etc/turborel/ca.pem"}, 2U};
+    settings = laid(NULL, &roots);
+    TRL_CHECK(test, settings != NULL &&
+                        strcmp(trl_settings_get(settings, TRL_SETTING_TLS_ROOTS), "/etc/turborel/ca.pem") == 0);
+    trl_settings_free(settings);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(a_uri_gives_its_user_hosts_and_settings),
         TRL_TEST_CASE(a_malformed_uri_or_setting_is_refused),
         TRL_TEST_CASE(a_uri_names_its_database),
+        TRL_TEST_CASE(tls_is_verified_and_bound_unless_named),
         TRL_TEST_CASE(settings_are_laid_program_service_environment_default),
         TRL_TEST_CASE(a_service_file_is_read_by_section),
         TRL_TEST_CASE(a_password_file_matches_by_host_port_and_user),

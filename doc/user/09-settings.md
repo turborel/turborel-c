@@ -26,7 +26,7 @@ connection like `trl_connect`'s [CLIENT Connecting by settings]:
 int main(void) {
     trl_settings *settings = NULL;
     trl_conn *conn = NULL;
-    if (trl_settings_from_uri("turborel://ann@127.0.0.1:17438/?application_name=report", &settings) != TRL_OK ||
+    if (trl_settings_from_uri("turborel://ann@127.0.0.1:17438/?application_name=report&tls_mode=disable", &settings) != TRL_OK ||
         trl_settings_connect(settings, &conn) != TRL_OK) {
         char line[512];
         trl_failure_text(conn != NULL ? trl_conn_failure(conn) : trl_settings_failure(settings), line, sizeof line);
@@ -44,9 +44,11 @@ int main(void) {
 turborel 0.1.0, as ANN
 ```
 
-A password the settings give is proved by SCRAM-SHA-256; with none, the
-certificate the settings name is presented over TLS; else the user is
-trusted, as here. A secret mechanism is refused over plain TCP before
+The server of these examples takes no TLS, so they name
+`tls_mode=disable`, knowingly, as the default, `verify-full`, would
+refuse a server it cannot verify. A password the settings give is proved
+by SCRAM-SHA-256; with none, the certificate the settings name is
+presented over TLS; else the user is trusted, as here. A secret mechanism is refused over plain TCP before
 anything is sent, SQLSTATE 28000. `application_name` is sent as the
 connection attribute `application`, which the database's owner sees in
 INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES.
@@ -128,7 +130,7 @@ FILE *file = fopen("passwords", "w");
 fputs("# servers\n127.0.0.1:17438:ann:ann's secret\n*:*:reporter:report\\:ing\n", file);
 fclose(file);
 trl_settings *settings = NULL;
-if (trl_settings_from_uri("turborel://ann@127.0.0.1:17438/?passfile=passwords", &settings) == TRL_OK) {
+if (trl_settings_from_uri("turborel://ann@127.0.0.1:17438/?passfile=passwords&tls_mode=disable", &settings) == TRL_OK) {
     char password[64];
     if (trl_settings_password_for(settings, 0, password, sizeof password, NULL)) {
         printf("a password of %zu characters\n", strlen(password));
@@ -148,9 +150,10 @@ a password of 12 characters
 SQLCODE -919 (SQLSTATE 28000): scram-sha-256 is sent only over TLS, a Unix socket or a named pipe, never over plain TCP [DESIGN]
 ```
 
-The server of this example takes no TLS, so the default mode, `prefer`,
-connected over plain TCP, and SCRAM, a secret, was refused there before
-anything was sent.
+The server of this example takes no TLS, so the example names
+`tls_mode=disable`, knowingly, as the default, `verify-full`, would
+refuse it; over plain TCP SCRAM, a secret, was refused before anything
+was sent.
 
 ## Several servers
 
@@ -201,8 +204,11 @@ named pipe uses none [CLIENT TLS by mode]:
 | `verify-ca` | Always | Signed by an authority trusted |
 | `verify-full` | Always | Signed by an authority trusted, and of the server's name |
 
-`prefer` and `require` keep a connection from being overheard, not from
-a server in the middle; `verify-full` keeps both. `verify-ca` and
+`verify-full` is the default. `prefer` and `require` keep a connection
+from being overheard, not from a server in the middle; `verify-full`
+keeps both. A weaker mode is chosen knowingly, by naming it: a
+connection the default refuses says why and what to do, to trust the
+authority by `tls_roots` or to name a weaker mode. `verify-ca` and
 `verify-full` need the authorities trusted, `tls_roots` or
 `tls_system_roots`; the name checked is `server_name`, else the host's.
 Under `prefer`, a server reached whose TLS handshake fails is connected
@@ -211,6 +217,8 @@ to again over plain TCP; one that cannot be reached is not tried twice.
 `channel_binding` says whether SCRAM binds its exchange to the TLS
 connection carrying it, so a server in the middle cannot relay it:
 `prefer` binds where it can, `disable` never, and `require` refuses,
+the default over TLS that `verify-ca` or `verify-full` verifies, else
+`prefer`; it refuses
 before anything is sent, settings whose connection is not over TLS or
 whose password is not proved by SCRAM, SQLSTATE 28000:
 
@@ -226,7 +234,7 @@ trl_settings_free(settings);
 ```
 
 ```
-SQLCODE -919 (SQLSTATE 28000): channel binding is required: SCRAM over TLS alone binds one [DESIGN]
+SQLCODE -919 (SQLSTATE 28000): channel binding is required, and this connection is not bound: SCRAM over TLS alone binds one, and channel_binding prefer takes it unbound, chosen knowingly [DESIGN]
 ```
 
 The settings keep one SCRAM key cache for every connection they make,

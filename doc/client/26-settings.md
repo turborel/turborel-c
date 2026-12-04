@@ -200,7 +200,8 @@ compression, gives `application_name` as the connection attribute
 `application`, and signs in to `database` with `role`, each as
 [Connections](21-connections.md) describes.
 
-TLS is used as `tls_mode` says [CLIENT TLS by mode]: `disable` never;
+TLS is used as `tls_mode` says, `verify-full` unless a weaker mode is
+named, knowingly [CLIENT TLS by mode]: `disable` never;
 `prefer` if the server takes it, else plain TCP, a server reached whose
 handshake fails connected to again over plain TCP; `require` always;
 and these three do not check the server's certificate but that the
@@ -209,8 +210,17 @@ authorities `tls_roots` and `tls_system_roots` trust, `verify-full` its
 name too, `server_name`'s, else the host's. TLS is 1.3 alone, 1.2 too
 where `tls_least_version` is 1.2, and the key exchange groups offered
 are `tls_key_exchange`'s, in its order, those the TLS library lacks left
-out [CLIENT Connecting]. A Unix socket or a named pipe uses none. `channel_binding=require` refuses, before anything is sent,
-a connection not over TLS or a password not proved by SCRAM.
+out [CLIENT Connecting]. A Unix socket or a named pipe uses none. A
+connection the default refuses says why and what to do: with no
+authority trusted, to name its PEM file by `tls_roots`, or trust the
+platform's by `tls_system_roots`, or choose a weaker mode knowingly; of
+a certificate that does not verify, to trust its authority by
+`tls_roots`, or choose a weaker mode knowingly; of a server that offers
+no TLS, to offer it, or connect over plain TCP knowingly by `disable` or
+`prefer`. `channel_binding`, unless named, is `require` for SCRAM over
+TLS that `verify-ca` or `verify-full` verifies, else `prefer`, as
+`trl_settings_binding_for` gives it; `require` refuses, before anything
+is sent, a connection not over TLS or a password not proved by SCRAM.
 
 Settings may connect from several threads at once; their connections
 share their key cache, which takes every thread (RULES.md D11).
@@ -235,11 +245,12 @@ holding why: of one server tried, its own failure; of several, SQLSTATE
 08001 naming each address and why, as "no server was kept: 127.0.0.1
 (127.0.0.1:1): cannot connect: ...", or 28000 where the last refused
 the user; SQLSTATE 08006 of TLS that cannot be made, as "no certificate
-authority is trusted: name a file of them, or the platform's" or "a
-client certificate is presented with its key, and none is named";
-SQLSTATE 28000 of a secret over plain TCP, or of channel binding
-required that cannot bind ("channel binding is required: SCRAM over TLS
-alone binds one"); SQLSTATE 08001 of a server of another role ("the
+authority is trusted, and tls_mode verify-full verifies the server's
+certificate: name the PEM file of the authority that signed it by
+tls_roots, ..." or "a client certificate is presented with its key, and
+none is named"; SQLSTATE 28000 of a secret over plain TCP, or of channel
+binding required that cannot bind ("channel binding is required, and
+this connection is not bound: ..."); SQLSTATE 08001 of a server of another role ("the
 server is read-write, and read-only is asked").
 
 `trl_conn_role`: `TRL_INVALID_ARGUMENT` of a null pointer; `TRL_FAILED`

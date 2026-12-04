@@ -296,6 +296,27 @@ static bool take_channel(SSL *ssl, trl_tls_channel *channel) {
     return true;
 }
 
+/* What a client whose handshake failed may do, as the settings name it,
+   so the first connection a default of verify-full refuses says how to go
+   on, as turborel-client says it: a certificate that does not verify
+   trusted by its authority, or a weaker mode chosen knowingly; a server
+   that ends the handshake unanswered, or answers it with no TLS, reached
+   over plain TCP only by a mode chosen knowingly; else nothing. */
+static const char *advice(const tls_state *state, const char *why) {
+    if (SSL_get_verify_result(state->ssl) != X509_V_OK) {
+        return "; the server's certificate does not verify: trust the authority that signed it by tls_roots, or "
+               "choose a weaker tls_mode knowingly, as require, which encrypts without verifying";
+    }
+    bool unanswered = state->inner_failed || strstr(why, "wrong version number") != NULL ||
+                      strstr(why, "packet length") != NULL || strstr(why, "unexpected eof") != NULL ||
+                      strstr(why, "closed the connection") != NULL;
+    if (unanswered) {
+        return "; the server offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP "
+               "knowingly, by tls_mode disable or prefer";
+    }
+    return "";
+}
+
 /* Shakes hands, failing as turborel-client says it fails. */
 static bool handshake(tls_state *state, trl_failure *failure) {
     ERR_clear_error();
@@ -305,7 +326,7 @@ static bool handshake(tls_state *state, trl_failure *failure) {
     trl_io_error why;
     describe(state, &why);
     char message[TRL_FAILURE_MESSAGE_BYTES];
-    trl_format(message, sizeof message, "the TLS handshake failed: %s", why.text);
+    trl_format(message, sizeof message, "the TLS handshake failed: %s%s", why.text, advice(state, why.text));
     trl_failure_broken(failure, message);
     return false;
 }
@@ -343,7 +364,8 @@ bool trl_tls_secure(void *context, const char *name, trl_transport *transport, t
     memset(channel, 0, sizeof *channel);
     trl_transport_close(transport);
     trl_failure_set(failure, TRL_SQLCODE_UNSUPPORTED, TRL_SQLSTATE_UNSUPPORTED,
-                    "TLS needs a TLS library, and this library was built without one");
+                    "TLS needs a TLS library, and this library was built without one: build it with one, or choose "
+                    "tls_mode disable knowingly");
     return false;
 }
 

@@ -414,16 +414,60 @@ static void versions_groups_and_certificates_in_memory(trl_test *test) {
     trl_mechanism_free(trust);
 }
 
+/* The failure of connecting as ann to localhost at `port`, of the URI's `rest`, by trust; whether its message holds
+ * `told`. */
+static bool refused_saying(uint16_t port, const char *rest, const char *told) {
+    char text[1024];
+    (void)snprintf(text, sizeof text, "turborel://ann@localhost:%u%s", (unsigned int)port, rest);
+    trl_conn *conn = NULL;
+    bool said =
+        trl_connect_uri(text, &conn) == TRL_FAILED && strstr(trl_failure_message(trl_conn_failure(conn)), told) != NULL;
+    if (!said) {
+        (void)fprintf(stderr, "%s: %s\n", text, trl_failure_message(trl_conn_failure(conn)));
+    }
+    trl_conn_free(conn);
+    return said;
+}
+
+/**
+ * Verifies: [CLIENT TLS by mode] a connection the default verify-full
+ * refuses says why and what to do: with no authority trusted, to trust one
+ * by tls_roots or the platform's, or to choose a weaker mode knowingly; of
+ * a certificate that does not verify, to trust its authority by tls_roots
+ * or choose a weaker mode knowingly; of a server that offers no TLS, to
+ * offer it or to connect over plain TCP knowingly [CLIENT Where settings come from].
+ */
+static void the_default_refusals_say_what_to_do(trl_test *test) {
+    fake f;
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start_tls(&f, FAKE_READY, 1, DIR, false));
+    TRL_CHECK(test,
+              refused_saying(f.port, "",
+                             "no certificate authority is trusted, and tls_mode verify-full verifies the "
+                             "server's certificate: name the PEM file of the authority that signed it by tls_roots"));
+    TRL_CHECK(test, refused_saying(f.port, "/?tls_roots=" DIR "/other-ca.pem",
+                                   "the server's certificate does not verify: trust the authority that signed it by "
+                                   "tls_roots, or choose a weaker tls_mode knowingly"));
+    fake_stop(&f);
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_READY, 1, NULL));
+    TRL_CHECK(test, refused_saying(f.port, "/?tls_roots=" DIR "/ca.pem",
+                                   "the server offers no TLS here: offer it by the server's SERVER.TLS, or connect "
+                                   "over plain TCP knowingly, by tls_mode disable or prefer"));
+    fake_stop(&f);
+}
+
 int main(int argc, char **argv) {
     /* The directory is made by CMake as the test is set up. */
     if (!certs_make(DIR)) {
         return 1;
     }
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(files_are_read_or_refused),        TRL_TEST_CASE(a_target_needs_an_authority),
-        TRL_TEST_CASE(a_handshake_fails_as_it_should),   TRL_TEST_CASE(a_session_runs_over_tls),
-        TRL_TEST_CASE(scram_names_its_binding_over_tls), TRL_TEST_CASE(a_programs_own_tls_stream_is_bound),
-        TRL_TEST_CASE(null_arguments_are_refused),       TRL_TEST_CASE(versions_groups_and_certificates_in_memory),
+        TRL_TEST_CASE(files_are_read_or_refused),           TRL_TEST_CASE(a_target_needs_an_authority),
+        TRL_TEST_CASE(a_handshake_fails_as_it_should),      TRL_TEST_CASE(a_session_runs_over_tls),
+        TRL_TEST_CASE(scram_names_its_binding_over_tls),    TRL_TEST_CASE(a_programs_own_tls_stream_is_bound),
+        TRL_TEST_CASE(null_arguments_are_refused),          TRL_TEST_CASE(versions_groups_and_certificates_in_memory),
+        TRL_TEST_CASE(the_default_refusals_say_what_to_do),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

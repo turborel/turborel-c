@@ -282,7 +282,9 @@ static bool remember(trl_mechanism *mechanism, const trl_scram_first *first) {
 static bool prove(trl_mechanism *mechanism, trl_slice challenge, trl_buffer *out, trl_failure *failure) {
     if (mechanism->binding == TRL_CHANNEL_BINDING_REQUIRE && !trl_scram_is_bound(&mechanism->exchange)) {
         trl_failure_set(failure, TRL_SQLCODE_CONNECTION, TRL_SQLSTATE_INVALID_AUTHORIZATION,
-                        "SCRAM: channel binding is required, and this connection is not bound");
+                        "channel binding is required, and this connection is not bound: TLS alone binds one, TLS "
+                        "1.2 only by a certificate that defines a binding, and channel_binding prefer takes it "
+                        "unbound, chosen knowingly");
         return false;
     }
     trl_scram_first first;
