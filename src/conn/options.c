@@ -40,6 +40,8 @@ const char *const trl_capabilities_known[TRL_CAPABILITIES_KNOWN] = {
     TRL_CAPABILITY_PARAMETER_MODES,
     TRL_CAPABILITY_DEBUGGER,
     TRL_CAPABILITY_COLUMNS,
+    TRL_CAPABILITY_DATABASE,
+    TRL_CAPABILITY_ROLE,
 };
 
 /* Every capability but compression, in the protocol's table's order. */
@@ -65,6 +67,8 @@ static const char *const asked_by_default[] = {
     TRL_CAPABILITY_PARAMETER_MODES,
     TRL_CAPABILITY_DEBUGGER,
     TRL_CAPABILITY_COLUMNS,
+    TRL_CAPABILITY_DATABASE,
+    TRL_CAPABILITY_ROLE,
 };
 
 /* A copy of `text`, or null if memory cannot be had. */

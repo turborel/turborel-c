@@ -41,7 +41,7 @@ int main(void) {
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN
+turborel 0.1.0, as ANN
 ```
 
 A password the settings give is proved by SCRAM-SHA-256; with none, the

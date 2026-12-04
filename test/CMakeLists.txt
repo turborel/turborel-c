@@ -42,7 +42,7 @@ trl_add_test(codec.limits codec/limits_test.c codec/fixture.c codec/corpus.c)
 # The sample frames, Turborel's doc/client/05-protocol-frames.tsv at the
 # commit CONFORMANCE.md names.
 trl_add_test(codec.samples_decoded codec/samples_decoded_test.c codec/samples.c codec/samples_expected.c
-             codec/render.c codec/fixture.c)
+             codec/render.c codec/render_debug.c codec/fixture.c)
 if(TRL_FAULTS)
   target_sources(codec.samples_decoded PRIVATE api/faults.c)
   target_include_directories(codec.samples_decoded PRIVATE api)

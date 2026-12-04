@@ -14,9 +14,9 @@
  * results come in later releases.
  *
  * @par Version
- * The library's version is the turborel release it is made for, the same
- * number as the server's (VERSIONING.md). The alpha is 0.0.0, and speaks
- * protocol version 1.
+ * The library takes the number of a turborel release when the drivers are
+ * published together (VERSIONING.md). The alpha is 0.0.0, made for
+ * turborel 0.1.0, and speaks protocol version 1.
  *
  * @par Failures
  * A call that can fail returns a trl_status. TRL_FAILED says the handle it

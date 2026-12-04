@@ -129,8 +129,7 @@ TRL_API bool trl_conn_is_lost(const trl_conn *conn);
 TRL_API const trl_target *trl_conn_target(const trl_conn *conn);
 
 /**
- * @brief The server's product, as Ready told it, as "turborel 0.0.0
- * (alpha)".
+ * @brief The server's product, as Ready told it, as "turborel 0.1.0".
  *
  * @param conn The connection; null gives "".
  * @return A string the connection owns.

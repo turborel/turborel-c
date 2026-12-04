@@ -16,7 +16,9 @@ shows it at work.
 `trl_debug_id`, `trl_debug_attach`, `trl_debug_detach`,
 `trl_debug_break`, `trl_debug_clear`, `trl_debug_breakpoints`,
 `trl_debug_resume`, `trl_debug_interrupt`, `trl_debug_stack`,
-`trl_debug_wait`: a session's routines debugged from another connection.
+`trl_debug_wait`, `trl_debug_text_of`, `trl_debug_text_schema`,
+`trl_debug_text_name`, `trl_debug_text_body`, `trl_debug_text_free`: a
+session's routines debugged from another connection.
 
 ### SYNOPSIS
 
@@ -39,10 +41,16 @@ trl_status trl_debug_detach(trl_conn *conn);
 trl_status trl_debug_break(trl_conn *conn, const trl_debug_location *at, trl_debug_breakpoint_list **out);
 trl_status trl_debug_clear(trl_conn *conn, uint32_t number);
 trl_status trl_debug_breakpoints(trl_conn *conn, trl_debug_breakpoint_list **out);
-trl_status trl_debug_resume(trl_conn *conn, trl_debug_action how);
+trl_status trl_debug_resume(trl_conn *conn, uint64_t pause, trl_debug_action how);
 trl_status trl_debug_interrupt(trl_conn *conn);
 trl_status trl_debug_stack(trl_conn *conn, trl_debug_pause **out);
 trl_status trl_debug_wait(trl_conn *conn, uint32_t within_ms, trl_debug_event **out);
+trl_status trl_debug_text_of(trl_conn *conn, trl_debug_kind kind, const char *schema, const char *name,
+                             trl_debug_text **out);
+const char *trl_debug_text_schema(const trl_debug_text *text);
+const char *trl_debug_text_name(const trl_debug_text *text);
+const char *trl_debug_text_body(const trl_debug_text *text);
+void trl_debug_text_free(trl_debug_text *text);
 ```
 
 ### DESCRIPTION
@@ -61,7 +69,9 @@ procedure, a function or a trigger, named by its specific name, or its
 name where one routine of its kind has it, in `at->schema`, or the
 debugger's default schema where that is null. Where `at->condition` is
 given, a `<search condition>` over the frame's parameters and
-variables, the target pauses there only where it is true. It gives the
+variables, the target judges it where the breakpoint is hit and pauses
+there only where it is true; one it cannot judge there pauses all the
+same, the pause carrying the error. It gives the
 breakpoint set, a list of one, the routine named by its specific name.
 `trl_debug_clear` clears one, and `trl_debug_breakpoints` lists them,
 in the order they were set. The debugger sees into, and pauses in, only
@@ -81,20 +91,30 @@ its call stack; that, paused past DEBUGGER.PAUSE_TIMEOUT_MS, it went on
 by itself; that its statement was cancelled while it was paused; or
 that its session ended, the debugger then detached. `trl_debug_stack`
 gives the pause again, or none if the target runs.
-`trl_debug_resume` lets a paused target go on: into its next statement,
+A target's pauses are numbered from 1. `trl_debug_resume` lets a paused
+target go on from the pause its number names: into its next statement,
 in whatever frame; over, to the next of this frame or the one it
 returns to; out, to the next of the frame this one returns to; or on,
-to a breakpoint. `trl_debug_interrupt` pauses a running target at its
-next statement.
+to a breakpoint. A resume of another pause, or a second resume of one,
+is refused and changes nothing, so a resume meant for a pause that timed
+out never lets the next go. `trl_debug_interrupt` pauses a running
+target at its next statement. `trl_debug_text_of` gives a routine's or
+a trigger's specific name and the whole text of its definition, which a
+breakpoint's line and a frame's place count in, the caller's to free.
+A detach lets the target go before it is answered, so another
+connection may attach at once, and a debugger detached by its target's
+end may still detach once.
 
 ### ERRORS
 
 `TRL_INVALID_ARGUMENT` of a null pointer, a kind or an action of no
 code. `TRL_FAILED`, the connection's failure, the session kept:
 SQLSTATE 08003 of an ID of no connection the user may see; 42000
-(SQLCODE -104) of a breakpoint in a routine the user may not debug;
+(SQLCODE -104) of a breakpoint in, or the text of, a routine the user
+may not debug;
 TBD01 (SQLCODE -910) of an action the target's state does not allow, as
-a resume of a target not paused, a second attach, or any request but an
+a resume of a target not paused or not at that pause, a second attach,
+or any request but an
 ID or an attach of a connection attached to none. Without `debugger`
 granted, SQLSTATE 08006, nothing sent. `TRL_NO_MEMORY` of a list, a
 pause or an event that memory could not be had for.
@@ -151,6 +171,7 @@ the User's Guide's [Debugging Routines](../user/11-debugging.md) shows.
 ### NAME
 
 `trl_debug_event_said`, `trl_debug_event_pause`, `trl_debug_event_free`,
+`trl_debug_pause_number`, `trl_debug_pause_failed`,
 `trl_debug_pause_reason`, `trl_debug_pause_breakpoint`,
 `trl_debug_pause_frame_count`, `trl_debug_pause_frame`,
 `trl_debug_pause_free`, `trl_debug_frame_has_origin`,
@@ -177,6 +198,8 @@ typedef enum trl_debug_values { TRL_DEBUG_PARAMETERS, TRL_DEBUG_VARIABLES } trl_
 trl_debug_said trl_debug_event_said(const trl_debug_event *event);
 const trl_debug_pause *trl_debug_event_pause(const trl_debug_event *event);
 void trl_debug_event_free(trl_debug_event *event);
+uint64_t trl_debug_pause_number(const trl_debug_pause *pause);
+const char *trl_debug_pause_failed(const trl_debug_pause *pause);
 trl_debug_reason trl_debug_pause_reason(const trl_debug_pause *pause);
 uint32_t trl_debug_pause_breakpoint(const trl_debug_pause *pause);
 size_t trl_debug_pause_frame_count(const trl_debug_pause *pause);
@@ -215,8 +238,11 @@ the caller's, each freed by its own `_free`; a pause an event holds,
 its frames, and every string and value they hold are borrowed from what
 holds them, valid until it is freed.
 
-A pause's frames are its call stack, the outermost first, so the last
-is where it paused [PROTOCOL Event 'W']. A frame of a routine's or a
+A pause has its number, which `trl_debug_resume` names, and, where its
+breakpoint's condition could not be judged, the error, its SQLCODE and
+SQLSTATE first, which `trl_debug_pause_failed` gives. A pause's frames
+are its call stack, the outermost first, so the last is where it paused
+[PROTOCOL Event 'W']. A frame of a routine's or a
 trigger's body has an origin: its routine's kind, its specific schema
 and name, and the schema and name it was called by; one of a statement
 run directly has none. A frame the debugger may not see into is not

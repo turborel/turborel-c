@@ -337,10 +337,11 @@ static bool byte_refused(const samples *s, const char *name, size_t at, uint8_t 
     return refused;
 }
 
-/* In event-paused's body: its reason, then its frame's kind, past the
-   what, the reason, the breakpoint, the frame count and the origin flag. */
-#define PAUSE_REASON 1U
-#define FRAME_KIND (1U + 1U + 4U + 4U + 1U)
+/* In event-paused's body: its reason, past the what and the pause's
+   number; then its frame's kind, past the reason, the breakpoint, the
+   failed flag, the frame count and the origin flag. */
+#define PAUSE_REASON (1U + 8U)
+#define FRAME_KIND (PAUSE_REASON + 1U + 4U + 1U + 4U + 1U)
 
 /**
  * Verifies: [PROTOCOL Debugged 'V'] [PROTOCOL Event 'W'] a Debugged or an

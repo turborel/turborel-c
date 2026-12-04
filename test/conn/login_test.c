@@ -81,12 +81,12 @@ static void a_trusted_login_keeps_what_ready_told(trl_test *test) {
     TRL_CHECK(test, s.requests == 1U && s.kinds[0] == TRL_KIND_HELLO);
     static const uint8_t start[] = {
         1, 0, 0, 0, 3,  0, 0, 0, 'a', 'n', 'n', 5, 0,   0,   0,   't', 'r', 'u', 's', 't',
-        0, 0, 0, 0, 21, 0, 0, 0, 7,   0,   0,   0, 'n', 'o', 't', 'i', 'c', 'e', 's',
+        0, 0, 0, 0, 23, 0, 0, 0, 7,   0,   0,   0, 'n', 'o', 't', 'i', 'c', 'e', 's',
     };
     TRL_CHECK(test,
               s.from_client.length > sizeof start + 5U && memcmp(s.from_client.data + 5U, start, sizeof start) == 0);
     TRL_CHECK(test, strcmp(trl_conn_authorization(conn), "ANN") == 0);
-    TRL_CHECK(test, strcmp(trl_conn_server(conn), "turborel 0.0.0 (alpha)") == 0);
+    TRL_CHECK(test, strcmp(trl_conn_server(conn), "turborel 0.1.0") == 0);
     TRL_CHECK(test, trl_conn_granted_count(conn) == 2U && trl_conn_granted(conn, TRL_CAPABILITY_PING));
     TRL_CHECK(test, strcmp(trl_conn_granted_at(conn, 0U), TRL_CAPABILITY_STATUS) == 0);
     TRL_CHECK(test, trl_conn_granted_at(conn, 2U) == NULL && !trl_conn_granted(conn, TRL_CAPABILITY_COPY));

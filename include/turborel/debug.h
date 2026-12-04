@@ -106,6 +106,9 @@ typedef struct trl_debug_pause trl_debug_pause;
 /** @brief A frame of a pause's call stack, borrowed from its pause. */
 typedef struct trl_debug_frame trl_debug_frame;
 
+/** @brief A routine's or a trigger's text, as Debug text gives it; the caller's, freed by trl_debug_text_free(). */
+typedef struct trl_debug_text trl_debug_text;
+
 /**
  * @brief This connection's ID, as INFORMATION_SCHEMA.CONNECTIONS shows it:
  * what a debugger attaches to its session by.
@@ -233,14 +236,50 @@ TRL_API const char *trl_debug_breakpoint_condition(const trl_debug_breakpoint_li
 TRL_API void trl_debug_breakpoint_list_free(trl_debug_breakpoint_list *list);
 
 /**
- * @brief Tells the paused target how to go on.
+ * @brief Tells the paused target how to go on from the pause numbered
+ * `pause`, the number trl_debug_pause_number() gives of its event or its
+ * stack. A Resume of any other pause, or a second Resume of one pause, is
+ * refused and changes nothing, so a word meant for a pause that timed out
+ * never lets the next one go.
  *
  * @param conn The debugger's connection.
+ * @param pause The pause's number.
  * @param how A step into, over or out, or on to a breakpoint.
- * @return TRL_OK; TRL_FAILED, TBD01 of a target not paused;
- * TRL_INVALID_ARGUMENT of a null connection or an action of no code.
+ * @return TRL_OK; TRL_FAILED, TBD01 of a target not paused, or not at that
+ * pause; TRL_INVALID_ARGUMENT of a null connection or an action of no code.
  */
-TRL_API trl_status trl_debug_resume(trl_conn *conn, trl_debug_action how);
+TRL_API trl_status trl_debug_resume(trl_conn *conn, uint64_t pause, trl_debug_action how);
+
+/**
+ * @brief The whole text of a routine's or a trigger's definition, as
+ * INFORMATION_SCHEMA.ROUTINES.ROUTINE_TEXT shows it, which a breakpoint's
+ * line and a frame's place count in.
+ *
+ * @param conn The debugger's connection, attached to a target.
+ * @param kind A procedure, a function or a trigger.
+ * @param schema Its schema; null or empty for the session's default.
+ * @param name Its specific name, or its name if one routine of the kind has it.
+ * @param out Where the text goes, the caller's.
+ * @return TRL_OK; TRL_FAILED with the connection's failure, 42000 (SQLCODE
+ * -104) of a routine the user neither owns nor holds DEBUG on, TBD01 of a
+ * connection attached to none, SQLSTATE
+ * 08006 sending nothing without `debugger`; TRL_INVALID_ARGUMENT of a null
+ * pointer or a kind of no code; TRL_NO_MEMORY.
+ */
+TRL_API trl_status trl_debug_text_of(trl_conn *conn, trl_debug_kind kind, const char *schema, const char *name,
+                                     trl_debug_text **out);
+
+/** @brief The schema of the routine whose text it is. */
+TRL_API const char *trl_debug_text_schema(const trl_debug_text *text);
+
+/** @brief The specific name of the routine whose text it is. */
+TRL_API const char *trl_debug_text_name(const trl_debug_text *text);
+
+/** @brief The definition's whole text. */
+TRL_API const char *trl_debug_text_body(const trl_debug_text *text);
+
+/** @brief Frees a routine's text; null does nothing. */
+TRL_API void trl_debug_text_free(trl_debug_text *text);
 
 /**
  * @brief Tells the running target to pause at its next statement.
@@ -299,6 +338,25 @@ TRL_API const trl_debug_pause *trl_debug_event_pause(const trl_debug_event *even
  * @param event The event; null does nothing.
  */
 TRL_API void trl_debug_event_free(trl_debug_event *event);
+
+/**
+ * @brief The pause's number, the target's pauses counted from 1, which
+ * trl_debug_resume() names.
+ *
+ * @param pause The pause.
+ * @return The number; 0 of a null pause.
+ */
+TRL_API uint64_t trl_debug_pause_number(const trl_debug_pause *pause);
+
+/**
+ * @brief The error of a breakpoint's condition that could not be judged
+ * where it was hit, as it names nothing in scope or raises an exception,
+ * so that it paused all the same: its SQLCODE and SQLSTATE first.
+ *
+ * @param pause The pause.
+ * @return The error, borrowed from the pause; null if none.
+ */
+TRL_API const char *trl_debug_pause_failed(const trl_debug_pause *pause);
 
 /**
  * @brief Why the target paused.

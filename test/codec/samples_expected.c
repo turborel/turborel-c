@@ -12,7 +12,7 @@
 
 const sample_reply sample_replies[] = {
     {"challenge", "Challenge r=abcdef,s=c2FsdA==,i=4096"},
-    {"ready", "Ready ANN key=A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5 capabilities=ping server=turborel 0.0.0 (alpha)"},
+    {"ready", "Ready ANN key=A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5 capabilities=ping server=turborel 0.1.0"},
     {
         "prepared",
         "Prepared 1 parameters (varying CHARACTER VARYING(32767); NUMERIC(10,0)) columns (K NUMERIC(10,0)"
@@ -64,7 +64,7 @@ const sample_reply sample_replies[] = {
     {"notice", "Notice 01004 'string data, right truncation'"},
     {"notice-diagnostics", "Notice 01004 'string data, right truncation' 7=WARNING 8=cut to 4"},
     {"pong", "Pong"},
-    {"status-server-version", "Status SERVER_VERSION=turborel 0.0.0 (alpha)"},
+    {"status-server-version", "Status SERVER_VERSION=turborel 0.1.0"},
     {"status-authorization", "Status AUTHORIZATION=ANN"},
     {"status-schema", "Status SCHEMA=ANN"},
     {"status-read-only", "Status READ_ONLY=NO"},
@@ -187,18 +187,22 @@ const sample_reply sample_replies[] = {
     {"debugged-breakpoint", "Debugged breakpoint 1 ANN.RAISE_PAY line 4"},
     {"debugged-breakpoints", "Debugged breakpoints (1 ANN.RAISE_PAY line 4)"},
     {"debugged-running", "Debugged running"},
+    {"debugged-text", "Debugged text ANN.RAISE_PAY 'CREATE PROCEDURE RAISE_PAY ()\nBEGIN\nEND'"},
     {
         "debugged-stack",
-        "Debugged stack breakpoint 1 frames (procedure ANN.RAISE_PAY/ANN.RAISE_PAY visible place 1 line 4:3 parameters"
+        "Debugged stack pause 1 breakpoint 1 frames (procedure ANN.RAISE_PAY/ANN.RAISE_PAY visible place 1 line 4:3 "
+        "parameters"
         " (PCT INTEGER 2:10) variables (N INTEGER 0:NULL) cursors (C closed 'SELECT ID FROM STAFF'))",
     },
     {
         "event-paused",
-        "Event paused breakpoint 1 frames (procedure ANN.RAISE_PAY/ANN.RAISE_PAY visible place 1 line 4:3 parameters"
+        "Event paused pause 1 breakpoint 1 frames (procedure ANN.RAISE_PAY/ANN.RAISE_PAY visible place 1 line 4:3 "
+        "parameters"
         " (PCT INTEGER 2:10) variables (N INTEGER 0:NULL) cursors (C closed 'SELECT ID FROM STAFF'))",
     },
+    {"event-paused-failed", "Event paused pause 2 breakpoint 1 failed 'no Z' frames ()"},
     {"event-timed-out", "Event timed out"},
-    {"event-cancelled", "Event cancelled"},
+    {"event-canceled", "Event canceled"},
     {"event-ended", "Event ended"},
 };
 

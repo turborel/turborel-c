@@ -47,6 +47,15 @@ static void put_cursor(trl_buffer *buffer, uint32_t cursor) {
     }
 }
 
+/* Writes tail tag `tag` and `name`, unless it is empty. */
+static bool put_named(trl_buffer *buffer, uint8_t tag, trl_slice name, trl_codec_error *error) {
+    if (name.length == 0U) {
+        return true;
+    }
+    trl_put_u8(buffer, tag);
+    return trl_write_string(buffer, name, error);
+}
+
 bool trl_encode_hello(trl_buffer *buffer, const trl_hello *hello, trl_codec_error *error) {
     size_t start = trl_frame_start(buffer, TRL_KIND_HELLO);
     trl_put_u32(buffer, hello->version);
@@ -54,7 +63,9 @@ bool trl_encode_hello(trl_buffer *buffer, const trl_hello *hello, trl_codec_erro
     if (written) {
         trl_put_bytes(buffer, hello->initial);
         written = trl_write_strings(buffer, hello->capabilities, hello->capability_count, error) &&
-                  trl_write_attributes(buffer, hello->attributes, hello->attribute_count, error);
+                  trl_write_attributes(buffer, hello->attributes, hello->attribute_count, error) &&
+                  put_named(buffer, TRL_TAIL_DATABASE, hello->database, error) &&
+                  put_named(buffer, TRL_TAIL_ROLE, hello->role, error);
     }
     return finish(buffer, start, written, error);
 }
@@ -189,12 +200,12 @@ bool trl_encode_describe(trl_buffer *buffer, uint8_t what, uint32_t statement, u
     return finish(buffer, start, true, error);
 }
 
-bool trl_encode_change_user(trl_buffer *buffer, trl_slice user, trl_slice mechanism, trl_slice initial,
-                            trl_codec_error *error) {
+bool trl_encode_change_user(trl_buffer *buffer, const trl_change_user_request *change, trl_codec_error *error) {
     size_t start = trl_frame_start(buffer, TRL_KIND_CHANGE_USER);
-    bool written = trl_write_string(buffer, user, error) && trl_write_string(buffer, mechanism, error);
+    bool written = trl_write_string(buffer, change->user, error) && trl_write_string(buffer, change->mechanism, error);
     if (written) {
-        trl_put_bytes(buffer, initial);
+        trl_put_bytes(buffer, change->initial);
+        written = put_named(buffer, TRL_TAIL_ROLE, change->role, error);
     }
     return finish(buffer, start, written, error);
 }

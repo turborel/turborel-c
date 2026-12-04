@@ -24,14 +24,19 @@
 #define TRL_CURSOR_LEAST_BYTES 9U
 #define TRL_FRAME_LEAST_BYTES 16U
 
-/* Writes Break's fields: kind, schema, name, line, then its condition. */
-static bool put_break(trl_buffer *buffer, const trl_debug_request *request, trl_codec_error *error) {
+/* Writes Break's and Text's kind, schema and name. */
+static bool put_routine(trl_buffer *buffer, const trl_debug_request *request, trl_codec_error *error) {
     if (request->kind > TRL_DEBUG_KIND_MOST) {
-        trl_codec_fail(error, TRL_SQLCODE_API, TRL_SQLSTATE_API, "a breakpoint's kind is 0, 1 or 2");
+        trl_codec_fail(error, TRL_SQLCODE_API, TRL_SQLSTATE_API, "a routine's kind is 0, 1 or 2");
         return false;
     }
     trl_put_u8(buffer, request->kind);
-    if (!trl_write_string(buffer, request->schema, error) || !trl_write_string(buffer, request->name, error)) {
+    return trl_write_string(buffer, request->schema, error) && trl_write_string(buffer, request->name, error);
+}
+
+/* Writes Break's fields: kind, schema, name, line, then its condition. */
+static bool put_break(trl_buffer *buffer, const trl_debug_request *request, trl_codec_error *error) {
+    if (!put_routine(buffer, request, error)) {
         return false;
     }
     trl_put_u32(buffer, request->line);
@@ -55,8 +60,11 @@ static bool put_asked(trl_buffer *buffer, const trl_debug_request *request, trl_
             trl_codec_fail(error, TRL_SQLCODE_API, TRL_SQLSTATE_API, "a resume's action is 0 to 3");
             return false;
         }
+        trl_put_u64(buffer, request->pause);
         trl_put_u8(buffer, request->action);
         return true;
+    case TRL_DEBUG_TEXT:
+        return put_routine(buffer, request, error);
     case TRL_DEBUG_IDENTIFY:
     case TRL_DEBUG_DETACH:
     case TRL_DEBUG_BREAKPOINTS:
@@ -179,15 +187,18 @@ static bool read_frame(trl_reader *reader, trl_wire_frame *frame) {
            read_named(reader, &frame->variables, &frame->variable_count) && read_cursors(reader, frame);
 }
 
-/* Reads a pause: its reason, then its frames. */
+/* Reads a pause: its number, its reason, whether it failed, then its frames. */
 static bool read_pause(trl_reader *reader, trl_wire_pause *out) {
-    if (!trl_read_u8(reader, &out->reason)) {
+    if (!trl_read_u64(reader, &out->number) || !trl_read_u8(reader, &out->reason)) {
         return false;
     }
     if (out->reason > TRL_DEBUG_REASON_MOST) {
         return trl_reader_fail(reader, "a pause's reason is of no code");
     }
     if (out->reason == 0U && !trl_read_u32(reader, &out->breakpoint)) {
+        return false;
+    }
+    if (!trl_read_flag(reader, &out->failed) || (out->failed && !trl_read_string(reader, &out->error))) {
         return false;
     }
     if (!trl_read_count(reader, TRL_FRAME_LEAST_BYTES, &out->frame_count)) {
@@ -220,6 +231,9 @@ bool trl_read_debugged(trl_reader *reader, trl_debugged *out) {
             return false;
         }
         return !out->paused || read_pause(reader, &out->pause);
+    case TRL_DEBUGGED_TEXT:
+        return trl_read_string(reader, &out->text_schema) && trl_read_string(reader, &out->text_name) &&
+               trl_read_string(reader, &out->text);
     default:
         return trl_reader_fail(reader, "no Debugged reply is of this kind");
     }

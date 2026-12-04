@@ -406,7 +406,9 @@ The driver has no version scheme of its own. Its version is the number
 of the Turborel release it is made for, the same as the server's: a
 Turborel release and each driver's release for it share the number,
 **MAJOR.MINOR.PATCH**, as Turborel's VERSIONING.md numbers it. The alpha
-is 0.0.0, as Turborel's is, and speaks protocol version 1.
+is 0.0.0, speaks protocol version 1, and is made for Turborel 0.1.0; it
+takes a Turborel release's number when the drivers are published
+together.
 
 The number is written once, in `TRL_VERSION_MAJOR`, `TRL_VERSION_MINOR` and `TRL_VERSION_PATCH`, in `include/turborel/turborel.h`. Nothing is
 published, and no release is tagged, until every Turborel driver is

@@ -53,6 +53,26 @@ const trl_debug_pause *trl_debug_event_pause(const trl_debug_event *event) {
     return event == NULL ? NULL : event->pause;
 }
 
+uint64_t trl_debug_pause_number(const trl_debug_pause *pause) {
+    return pause == NULL ? 0U : pause->number;
+}
+
+const char *trl_debug_pause_failed(const trl_debug_pause *pause) {
+    return pause == NULL ? NULL : pause->failed;
+}
+
+const char *trl_debug_text_schema(const trl_debug_text *text) {
+    return text == NULL ? NULL : text->schema;
+}
+
+const char *trl_debug_text_name(const trl_debug_text *text) {
+    return text == NULL ? NULL : text->name;
+}
+
+const char *trl_debug_text_body(const trl_debug_text *text) {
+    return text == NULL ? NULL : text->text;
+}
+
 trl_debug_reason trl_debug_pause_reason(const trl_debug_pause *pause) {
     return pause == NULL ? TRL_DEBUG_AT_STEP : pause->reason;
 }

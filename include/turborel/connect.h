@@ -88,6 +88,10 @@ extern "C" {
 #define TRL_CAPABILITY_DEBUGGER "debugger"
 /** @brief The capability of CopyColumns, a copy's rows by column as text, with `copy` *(extension)*. */
 #define TRL_CAPABILITY_COLUMNS "columns"
+/** @brief The capability that grants the database Hello names, tail 21 *(extension)*. */
+#define TRL_CAPABILITY_DATABASE "database"
+/** @brief The capability that says Hello and ChangeUser may name the role the session sets, tail 22 *(extension)*. */
+#define TRL_CAPABILITY_ROLE "role"
 
 /**
  * @brief TLS settings: the certificate authorities trusted, and the

@@ -138,7 +138,8 @@ trl_status trl_conn_change_user(trl_conn *conn, const char *user, trl_mechanism 
     trl_slice called = {(const uint8_t *)name, strlen(name)};
     trl_slice first = {initial.data, initial.length};
     trl_codec_error error = {0, "", ""};
-    bool encoded = trl_encode_change_user(&conn->out, named, called, first, &error);
+    trl_change_user_request change = {named, called, first, {NULL, 0U}};
+    bool encoded = trl_encode_change_user(&conn->out, &change, &error);
     trl_buffer_free(&initial);
     if (!encoded) {
         (void)trl_conn_codec_failed(conn, &error);

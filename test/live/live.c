@@ -67,6 +67,18 @@ trl_conn *live_trusted(const trl_conn_options *options) {
     return conn;
 }
 
+bool live_signs_in_by_certificate(void) {
+    trl_conn *conn = live_trusted(NULL);
+    trl_result *result = NULL;
+    bool done = conn != NULL && trl_query(conn, "ALTER USER ANN SIGN IN BY PASSWORD OR CERTIFICATE", &result) == TRL_OK;
+    trl_result_free(result);
+    result = NULL;
+    done = done && trl_query(conn, "COMMIT", &result) == TRL_OK;
+    trl_result_free(result);
+    trl_conn_free(conn);
+    return done;
+}
+
 trl_status live_run(trl_conn *conn, const char *sql, uint64_t *rows) {
     trl_query_request query;
     memset(&query, 0, sizeof query);

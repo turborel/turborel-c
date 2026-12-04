@@ -28,6 +28,7 @@
 #define ASK_CLEAR 4U
 #define ASK_BREAKPOINTS 5U
 #define ASK_STACK 8U
+#define ASK_TEXT 9U
 /* The header of a frame: its kind and length. */
 #define HEADER_BYTES 5U
 
@@ -47,8 +48,9 @@ static void sample_sent(script *s, const char *name) {
 }
 
 /* Answers Hello granting `debugger`, and each Debug as the samples do: a
-   clear's Complete after an Event paused and one ended, the breakpoints
-   after an Event timed out, the stack by a Pong, which is no Debug reply. */
+   clear's Complete after two Events paused, the second failed, and one
+   ended, the breakpoints after an Event timed out, a text by its sample,
+   the stack by a Pong, which is no Debug reply. */
 static void respond(script *s, uint8_t kind, trl_slice body) {
     if (kind == TRL_KIND_HELLO) {
         static const char *const granted[] = {TRL_CAPABILITY_DEBUGGER};
@@ -60,11 +62,14 @@ static void respond(script *s, uint8_t kind, trl_slice body) {
         sample_sent(s, "debugged-connection");
     } else if (asked == ASK_CLEAR) {
         sample_sent(s, "event-paused");
+        sample_sent(s, "event-paused-failed");
         sample_sent(s, "event-ended");
         script_complete(s, 0, "00000", false, false);
     } else if (asked == ASK_BREAKPOINTS) {
         sample_sent(s, "event-timed-out");
         sample_sent(s, "debugged-breakpoints");
+    } else if (asked == ASK_TEXT) {
+        sample_sent(s, "debugged-text");
     } else if (asked == ASK_STACK) {
         script_bare(s, TRL_KIND_PONG);
     } else {
@@ -112,6 +117,8 @@ static void events_among_replies_are_kept(trl_test *test) {
     trl_debug_event *event = NULL;
     TRL_CHECK(test,
               trl_debug_wait(conn, TRL_NO_LIMIT, &event) == TRL_OK && trl_debug_event_said(event) == TRL_DEBUG_PAUSED);
+    TRL_CHECK(test, trl_debug_pause_number(trl_debug_event_pause(event)) == 1U &&
+                        trl_debug_pause_failed(trl_debug_event_pause(event)) == NULL);
     const trl_debug_frame *frame = trl_debug_pause_frame(trl_debug_event_pause(event), 0U);
     uint64_t place = 0U;
     TRL_CHECK(test, trl_debug_frame_place(frame, &place) && place == 1U && trl_debug_frame_cursor_count(frame) == 1U &&
@@ -120,7 +127,20 @@ static void events_among_replies_are_kept(trl_test *test) {
     TRL_CHECK(test, trl_debug_frame_value(frame, TRL_DEBUG_VARIABLES, 0U) != NULL &&
                         trl_value_is_null(trl_debug_frame_value(frame, TRL_DEBUG_VARIABLES, 0U)));
     trl_debug_event_free(event);
+    TRL_CHECK(test,
+              trl_debug_wait(conn, TRL_NO_LIMIT, &event) == TRL_OK && trl_debug_event_said(event) == TRL_DEBUG_PAUSED);
+    const trl_debug_pause *failed = trl_debug_event_pause(event);
+    TRL_CHECK(test, trl_debug_pause_number(failed) == 2U && trl_debug_pause_breakpoint(failed) == 1U &&
+                        strcmp(trl_debug_pause_failed(failed), "no Z") == 0 &&
+                        trl_debug_pause_frame_count(failed) == 0U);
+    trl_debug_event_free(event);
     TRL_CHECK(test, next_says(conn, TRL_DEBUG_ENDED) && next_says(conn, TRL_DEBUG_TIMED_OUT));
+    trl_debug_text *text = NULL;
+    TRL_CHECK(test, trl_debug_text_of(conn, TRL_DEBUG_PROCEDURE, "ANN", "RAISE_PAY", &text) == TRL_OK &&
+                        strcmp(trl_debug_text_schema(text), "ANN") == 0 &&
+                        strcmp(trl_debug_text_name(text), "RAISE_PAY") == 0 &&
+                        strcmp(trl_debug_text_body(text), "CREATE PROCEDURE RAISE_PAY ()\nBEGIN\nEND") == 0);
+    trl_debug_text_free(text);
     TRL_CHECK(test, trl_debug_wait(conn, 50U, &event) == TRL_FAILED && event == NULL &&
                         strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08006") == 0 && !trl_conn_is_lost(conn));
     trl_debug_pause *pause = NULL;
@@ -161,7 +181,7 @@ static void handles_at_their_edges(trl_test *test) {
     trl_debug_location bad = {no_kind, NULL, "P", 1U, NULL};
     trl_debug_breakpoint_list *set = NULL;
     TRL_CHECK(test, trl_debug_break(conn, &bad, &set) == TRL_INVALID_ARGUMENT && set == NULL);
-    TRL_CHECK(test, trl_debug_resume(conn, no_action) == TRL_INVALID_ARGUMENT);
+    TRL_CHECK(test, trl_debug_resume(conn, 1U, no_action) == TRL_INVALID_ARGUMENT);
     TRL_CHECK(test, trl_debug_attach(NULL, 1U) == TRL_INVALID_ARGUMENT &&
                         trl_debug_detach(NULL) == TRL_INVALID_ARGUMENT &&
                         trl_debug_clear(NULL, 1U) == TRL_INVALID_ARGUMENT &&
@@ -180,6 +200,29 @@ static void handles_at_their_edges(trl_test *test) {
 }
 
 /**
+ * Verifies: [CLIENT Debugging routines] a text asked of a kind of no code,
+ * of no name, of no connection or into nowhere refused before anything is
+ * sent; a text, a pause's number and its failure read of nothing give
+ * nothing.
+ */
+static void texts_and_pauses_at_their_edges(trl_test *test) {
+    script s;
+    trl_conn *conn = connected(&s);
+    trl_debug_kind no_kind = (trl_debug_kind)7; // NOLINT(clang-analyzer-optin.core.EnumCastOutOfRange)
+    trl_debug_text *text = NULL;
+    TRL_CHECK(test, trl_debug_text_of(conn, no_kind, NULL, "P", &text) == TRL_INVALID_ARGUMENT && text == NULL &&
+                        trl_debug_text_of(conn, TRL_DEBUG_PROCEDURE, NULL, NULL, &text) == TRL_INVALID_ARGUMENT &&
+                        trl_debug_text_of(NULL, TRL_DEBUG_PROCEDURE, NULL, "P", &text) == TRL_INVALID_ARGUMENT &&
+                        trl_debug_text_of(conn, TRL_DEBUG_PROCEDURE, NULL, "P", NULL) == TRL_INVALID_ARGUMENT);
+    TRL_CHECK(test, trl_debug_text_schema(NULL) == NULL && trl_debug_text_name(NULL) == NULL &&
+                        trl_debug_text_body(NULL) == NULL && trl_debug_pause_number(NULL) == 0U &&
+                        trl_debug_pause_failed(NULL) == NULL);
+    trl_debug_text_free(NULL);
+    trl_conn_free(conn);
+    script_free(&s);
+}
+
+/**
  * Verifies: [PROTOCOL Event 'W'] a frame of a statement run directly,
  * of no origin, place or line, and not visible, read as such: no names,
  * no place, no line, no values or cursors; a pause at a step of no
@@ -188,7 +231,7 @@ static void handles_at_their_edges(trl_test *test) {
 static void a_frame_of_no_origin_is_read(trl_test *test) {
     trl_wire_frame wire_frame;
     memset(&wire_frame, 0, sizeof wire_frame);
-    trl_wire_pause wire = {1U, 7U, &wire_frame, 1U};
+    trl_wire_pause wire = {3U, 1U, 7U, false, {NULL, 0U}, &wire_frame, 1U};
     trl_debug_pause *pause = trl_debug_pause_made(&wire);
     TRL_CHECK(test, pause != NULL && trl_debug_pause_reason(pause) == TRL_DEBUG_AT_STEP &&
                         trl_debug_pause_breakpoint(pause) == 0U && trl_debug_pause_frame_count(pause) == 1U &&
@@ -248,9 +291,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(events_among_replies_are_kept),
-        TRL_TEST_CASE(handles_at_their_edges),
-        TRL_TEST_CASE(a_frame_of_no_origin_is_read),
+        TRL_TEST_CASE(events_among_replies_are_kept),       TRL_TEST_CASE(handles_at_their_edges),
+        TRL_TEST_CASE(texts_and_pauses_at_their_edges),     TRL_TEST_CASE(a_frame_of_no_origin_is_read),
 #ifdef TRL_FAULTS
         TRL_TEST_CASE(keeping_a_pause_survives_each_fault),
 #endif

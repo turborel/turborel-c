@@ -5,8 +5,9 @@
  * a type as trl_type_to_text() writes it, a value as trl_value_to_text()
  * does, with the fields its text does not show beside it.
  */
+#include "render.h"
+
 #include "codec/buffer.h"
-#include "codec/debug.h"
 #include "codec/fields.h"
 #include "codec/kinds.h"
 #include "codec/replies.h"
@@ -26,14 +27,7 @@
 #define NUMBER_BYTES 48U
 #define FIRST_DIAGNOSTIC 7U
 
-/* Text being written, cut short at its capacity. */
-typedef struct text {
-    char *out;
-    size_t capacity;
-    size_t length;
-} text;
-
-static void put(text *t, const char *s) {
+void put(text *t, const char *s) {
     size_t n = strlen(s);
     size_t room = t->capacity - 1U - t->length;
     n = n < room ? n : room;
@@ -42,7 +36,7 @@ static void put(text *t, const char *s) {
     t->out[t->length] = '\0';
 }
 
-static void put_slice(text *t, trl_slice s) {
+void put_slice(text *t, trl_slice s) {
     char held[REPLY_TEXT_BYTES];
     size_t n = s.length < sizeof held - 1U ? s.length : sizeof held - 1U;
     if (n > 0U) {
@@ -60,7 +54,7 @@ static void put_hex(text *t, trl_slice s) {
     }
 }
 
-static void put_u64(text *t, uint64_t n) {
+void put_u64(text *t, uint64_t n) {
     char number[NUMBER_BYTES];
     trl_format(number, sizeof number, "%llu", (unsigned long long)n);
     put(t, number);
@@ -215,7 +209,7 @@ static void put_value_fields(text *t, const trl_value *v) {
 }
 
 /* A value: its tag, its text, and what its text does not show. */
-static void put_value(text *t, const trl_value *v) {
+void put_value(text *t, const trl_value *v) {
     char written[REPLY_TEXT_BYTES];
     put_u64(t, v->tag);
     put(t, ":");
@@ -405,125 +399,6 @@ static void put_notice(text *t, const trl_reply *r) {
     put_slice(t, r->as.notice.message);
     put(t, "'");
     put_diagnostics(t, &r->as.notice.diagnostics);
-}
-
-/* A breakpoint: its number, routine, line and condition. */
-static void put_breakpoint(text *t, const trl_wire_breakpoint *b) {
-    put_u64(t, b->number);
-    put(t, " ");
-    put_slice(t, b->schema);
-    put(t, ".");
-    put_slice(t, b->name);
-    put(t, " line ");
-    put_u64(t, b->line);
-    if (b->conditioned) {
-        put(t, " if ");
-        put_slice(t, b->condition);
-    }
-}
-
-/* A frame's parameters or variables: each name, type and value. */
-static void put_named(text *t, const char *what, const trl_wire_named *named, uint32_t count) {
-    put(t, what);
-    put(t, " (");
-    for (uint32_t i = 0U; i < count; ++i) {
-        put(t, i == 0U ? "" : "; ");
-        put_slice(t, named[i].name);
-        put(t, " ");
-        put_slice(t, named[i].type);
-        put(t, " ");
-        put_value(t, &named[i].value);
-    }
-    put(t, ")");
-}
-
-/* A frame: its origin, visibility, place, line, and what it holds. */
-static void put_frame(text *t, const trl_wire_frame *f) {
-    static const char *const kinds[] = {"procedure", "function", "trigger"};
-    if (f->has_origin) {
-        put(t, f->kind < sizeof kinds / sizeof kinds[0] ? kinds[f->kind] : "?");
-        put(t, " ");
-        put_slice(t, f->specific_schema);
-        put(t, ".");
-        put_slice(t, f->specific_name);
-        put(t, "/");
-        put_slice(t, f->schema);
-        put(t, ".");
-        put_slice(t, f->name);
-    } else {
-        put(t, "direct");
-    }
-    put(t, f->visible ? " visible" : " hidden");
-    if (f->has_place) {
-        put(t, " place ");
-        put_u64(t, f->place);
-    }
-    if (f->has_line) {
-        put(t, " line ");
-        put_u64(t, f->line);
-        put(t, ":");
-        put_u64(t, f->column);
-    }
-    put_named(t, " parameters", f->parameters, f->parameter_count);
-    put_named(t, " variables", f->variables, f->variable_count);
-    put(t, " cursors (");
-    for (uint32_t i = 0U; i < f->cursor_count; ++i) {
-        put(t, i == 0U ? "" : "; ");
-        put_slice(t, f->cursors[i].name);
-        put(t, f->cursors[i].open ? " open '" : " closed '");
-        put_slice(t, f->cursors[i].query);
-        put(t, "'");
-    }
-    put(t, ")");
-}
-
-/* A pause: its reason, then its frames, the outermost first. */
-static void put_pause(text *t, const trl_wire_pause *p) {
-    if (p->reason == 0U) {
-        put(t, "breakpoint ");
-        put_u64(t, p->breakpoint);
-    } else {
-        put(t, "step");
-    }
-    put(t, " frames (");
-    for (uint32_t i = 0U; i < p->frame_count; ++i) {
-        put(t, i == 0U ? "" : "; ");
-        put_frame(t, &p->frames[i]);
-    }
-    put(t, ")");
-}
-
-static void put_debugged(text *t, const trl_reply *r) {
-    const trl_debugged *d = &r->as.debugged;
-    put(t, "Debugged ");
-    if (d->what == TRL_DEBUGGED_CONNECTION) {
-        put(t, "connection ");
-        put_u64(t, d->connection);
-    } else if (d->what == TRL_DEBUGGED_BREAKPOINT) {
-        put(t, "breakpoint ");
-        put_breakpoint(t, &d->breakpoint);
-    } else if (d->what == TRL_DEBUGGED_BREAKPOINTS) {
-        put(t, "breakpoints (");
-        for (uint32_t i = 0U; i < d->breakpoint_count; ++i) {
-            put(t, i == 0U ? "" : "; ");
-            put_breakpoint(t, &d->breakpoints[i]);
-        }
-        put(t, ")");
-    } else if (d->paused) {
-        put(t, "stack ");
-        put_pause(t, &d->pause);
-    } else {
-        put(t, "running");
-    }
-}
-
-static void put_event(text *t, const trl_reply *r) {
-    static const char *const said[] = {"paused ", "timed out", "cancelled", "ended"};
-    put(t, "Event ");
-    put(t, r->as.event.what < sizeof said / sizeof said[0] ? said[r->as.event.what] : "?");
-    if (r->as.event.what == TRL_EVENT_PAUSED) {
-        put_pause(t, &r->as.event.pause);
-    }
 }
 
 /* The replies of a header alone, and those of a few fields. */

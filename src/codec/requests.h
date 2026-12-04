@@ -36,7 +36,23 @@ typedef struct trl_hello {
     const trl_attribute *attributes;
     /** @brief How many. */
     size_t attribute_count;
+    /** @brief The database, tail tag 21; empty for the server's own. */
+    trl_slice database;
+    /** @brief The role, tail tag 22; empty for none. */
+    trl_slice role;
 } trl_hello;
+
+/** @brief A ChangeUser's fields [PROTOCOL ChangeUser 'U']. */
+typedef struct trl_change_user_request {
+    /** @brief The user. */
+    trl_slice user;
+    /** @brief The mechanism. */
+    trl_slice mechanism;
+    /** @brief Its first bytes. */
+    trl_slice initial;
+    /** @brief The role, tail tag 22; empty for none. */
+    trl_slice role;
+} trl_change_user_request;
 
 /** @brief A Query's fields [PROTOCOL Query 'Q']. */
 typedef struct trl_query_request {
@@ -228,14 +244,11 @@ bool trl_encode_describe(trl_buffer *buffer, uint8_t what, uint32_t statement, u
 /**
  * @brief Encodes a ChangeUser [PROTOCOL ChangeUser 'U'].
  * @param buffer The buffer.
- * @param user The user.
- * @param mechanism The mechanism.
- * @param initial Its first bytes.
+ * @param change Its fields.
  * @param error Where a field that cannot be sent is recorded.
  * @return Nonzero if encoded.
  */
-bool trl_encode_change_user(trl_buffer *buffer, trl_slice user, trl_slice mechanism, trl_slice initial,
-                            trl_codec_error *error);
+bool trl_encode_change_user(trl_buffer *buffer, const trl_change_user_request *change, trl_codec_error *error);
 
 /**
  * @brief Encodes a CopyIn [PROTOCOL CopyIn 'I'].

@@ -96,11 +96,16 @@ trl_debug_pause *trl_debug_pause_made(const trl_wire_pause *wire) {
         return NULL;
     }
     trl_arena_init(&pause->arena);
+    pause->number = wire->number;
     pause->reason = (trl_debug_reason)wire->reason;
     pause->breakpoint = wire->reason == TRL_DEBUG_AT_BREAKPOINT ? wire->breakpoint : 0U;
     pause->frame_count = wire->frame_count;
     pause->frames = trl_arena_alloc(&pause->arena, (size_t)wire->frame_count + 1U, sizeof *pause->frames);
     bool made = pause->frames != NULL;
+    if (made && wire->failed) {
+        pause->failed = text_of(&pause->arena, wire->error);
+        made = pause->failed != NULL;
+    }
     for (uint32_t i = 0U; made && i < wire->frame_count; ++i) {
         made = frame_made(&pause->arena, &wire->frames[i], &pause->frames[i]);
     }
@@ -150,6 +155,29 @@ trl_debug_breakpoint_list *trl_debug_list_made(const trl_wire_breakpoint *items,
         return NULL;
     }
     return list;
+}
+
+trl_debug_text *trl_debug_text_made(const trl_debugged *wire) {
+    trl_debug_text *text = trl_calloc(1U, sizeof *text);
+    if (text == NULL) {
+        return NULL;
+    }
+    trl_arena_init(&text->arena);
+    text->schema = text_of(&text->arena, wire->text_schema);
+    text->name = text_of(&text->arena, wire->text_name);
+    text->text = text_of(&text->arena, wire->text);
+    if (text->schema == NULL || text->name == NULL || text->text == NULL) {
+        trl_debug_text_free(text);
+        return NULL;
+    }
+    return text;
+}
+
+void trl_debug_text_free(trl_debug_text *text) {
+    if (text != NULL) {
+        trl_arena_free(&text->arena);
+        free(text);
+    }
 }
 
 void trl_debug_pause_free(trl_debug_pause *pause) {

@@ -98,6 +98,8 @@ static bool send_hello(trl_conn *conn, const char *user, trl_mechanism *mechanis
         count,
         attributes,
         options->attribute_count,
+        {NULL, 0U},
+        {NULL, 0U},
     };
     trl_codec_error error = {0, "", ""};
     bool encoded = trl_encode_hello(&conn->out, &hello, &error);

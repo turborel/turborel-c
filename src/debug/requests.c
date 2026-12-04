@@ -144,12 +144,38 @@ trl_status trl_debug_breakpoints(trl_conn *conn, trl_debug_breakpoint_list **out
     return listed(conn, &reply, out);
 }
 
-trl_status trl_debug_resume(trl_conn *conn, trl_debug_action how) {
+trl_status trl_debug_resume(trl_conn *conn, uint64_t pause, trl_debug_action how) {
     if ((unsigned int)how > TRL_DEBUG_ACTION_MOST) {
         return TRL_INVALID_ARGUMENT;
     }
-    trl_debug_request request = {.what = TRL_DEBUG_RESUME, .action = (uint8_t)how};
+    trl_debug_request request = {.what = TRL_DEBUG_RESUME, .pause = pause, .action = (uint8_t)how};
     return done(conn, &request);
+}
+
+trl_status trl_debug_text_of(trl_conn *conn, trl_debug_kind kind, const char *schema, const char *name,
+                             trl_debug_text **out) {
+    if (out != NULL) {
+        *out = NULL;
+    }
+    if (conn == NULL || name == NULL || out == NULL || (unsigned int)kind > TRL_DEBUG_KIND_MOST) {
+        return TRL_INVALID_ARGUMENT;
+    }
+    trl_debug_request request = {
+        .what = TRL_DEBUG_TEXT,
+        .kind = (uint8_t)kind,
+        .schema = slice_of(schema),
+        .name = slice_of(name),
+    };
+    trl_reply reply;
+    if (!debugged(conn, &request, TRL_DEBUGGED_TEXT, &reply)) {
+        return TRL_FAILED;
+    }
+    *out = trl_debug_text_made(&reply.as.debugged);
+    if (*out == NULL) {
+        trl_failure_no_memory(&conn->failure);
+        return TRL_NO_MEMORY;
+    }
+    return TRL_OK;
 }
 
 trl_status trl_debug_interrupt(trl_conn *conn) {

@@ -27,8 +27,7 @@ release's number.
 
 ## Alpha
 
-Turborel is in alpha, version **0.0.0**, until its first release, and so
-is turborel-c. While the version is 0.y.z nothing is promised: the
+turborel-c is in alpha, version **0.0.0**, made for Turborel 0.1.0. While the version is 0.y.z nothing is promised: the
 driver's API, its behaviour and the protocol it speaks may change in any
 build. The first stable release is **1.0.0**, with Turborel's.
 
@@ -43,7 +42,7 @@ refuses the connection (SQLSTATE 08004).
 
 | Driver | Turborel | Protocol |
 |---|---|---|
-| 0.0.0 (alpha) | 0.0.0 (alpha) | 1 |
+| 0.0.0 (alpha) | 0.1.0 | 1 |
 
 ## Where the version is
 

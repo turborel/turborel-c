@@ -176,18 +176,25 @@ static void a_debugger_drives_a_paused_procedure(trl_test *test) {
     TRL_CHECK(test, paused(debugger, TRL_DEBUG_AT_BREAKPOINT, &event) &&
                         trl_debug_pause_breakpoint(trl_debug_event_pause(event)) == number &&
                         raise_pay_at(trl_debug_event_pause(event), 4U, "0"));
+    uint64_t first = trl_debug_pause_number(trl_debug_event_pause(event));
     trl_debug_event_free(event);
-    TRL_CHECK(test, trl_debug_stack(debugger, &again) == TRL_OK && raise_pay_at(again, 4U, "0"));
+    TRL_CHECK(test, trl_debug_stack(debugger, &again) == TRL_OK && raise_pay_at(again, 4U, "0") &&
+                        trl_debug_pause_number(again) == first && trl_debug_pause_failed(again) == NULL);
     trl_debug_pause_free(again);
-    TRL_CHECK(test, trl_debug_resume(debugger, TRL_DEBUG_OVER) == TRL_OK);
+    TRL_CHECK(test,
+              trl_debug_resume(debugger, first + 1U, TRL_DEBUG_OVER) == TRL_FAILED && refused(debugger, -910, "TBD01"));
+    TRL_CHECK(test, trl_debug_resume(debugger, first, TRL_DEBUG_OVER) == TRL_OK);
+    TRL_CHECK(test,
+              trl_debug_resume(debugger, first, TRL_DEBUG_OVER) == TRL_FAILED && refused(debugger, -910, "TBD01"));
     settle();
     trl_debug_breakpoint_list *all = NULL;
     TRL_CHECK(test, trl_debug_breakpoints(debugger, &all) == TRL_OK && trl_debug_breakpoint_count(all) == 1U &&
                         trl_debug_breakpoint_number(all, 0U) == number);
     trl_debug_breakpoint_list_free(all);
     TRL_CHECK(test, paused(debugger, TRL_DEBUG_AT_STEP, &event) && raise_pay_at(trl_debug_event_pause(event), 5U, "0"));
+    uint64_t second = trl_debug_pause_number(trl_debug_event_pause(event));
     trl_debug_event_free(event);
-    TRL_CHECK(test, trl_debug_resume(debugger, TRL_DEBUG_CONTINUE) == TRL_OK);
+    TRL_CHECK(test, second == first + 1U && trl_debug_resume(debugger, second, TRL_DEBUG_CONTINUE) == TRL_OK);
     (void)pthread_join(thread, NULL);
     TRL_CHECK(test, call.ran);
     TRL_CHECK(test, trl_debug_clear(debugger, number) == TRL_OK && trl_debug_breakpoints(debugger, &all) == TRL_OK &&
@@ -226,16 +233,57 @@ static void signals_interrupt_no_wait(trl_test *test) {
     TRL_CHECK(test, pthread_create(&thread, NULL, call_late, &call) == 0);
     TRL_CHECK(test, paused(debugger, TRL_DEBUG_AT_BREAKPOINT, &event) &&
                         trl_debug_pause_breakpoint(trl_debug_event_pause(event)) == number);
+    uint64_t pause = trl_debug_pause_number(trl_debug_event_pause(event));
     trl_debug_event_free(event);
     signaller_stop(&on_debugger);
     signaller on_call;
     TRL_CHECK(test, signaller_start(&on_call, thread));
     settle();
     signaller_stop(&on_call);
-    TRL_CHECK(test, trl_debug_resume(debugger, TRL_DEBUG_CONTINUE) == TRL_OK);
+    TRL_CHECK(test, trl_debug_resume(debugger, pause, TRL_DEBUG_CONTINUE) == TRL_OK);
     (void)pthread_join(thread, NULL);
     TRL_CHECK(test, call.ran && !trl_conn_is_lost(target) && signals_taken() > before);
     TRL_CHECK(test, trl_debug_clear(debugger, number) == TRL_OK && trl_debug_detach(debugger) == TRL_OK);
+    trl_conn_free(debugger);
+    trl_conn_free(target);
+}
+
+/**
+ * Verifies: [CLIENT Debugging routines] a routine's whole text read,
+ * which a breakpoint's line counts in; a breakpoint whose condition names
+ * nothing in scope pauses all the same, its pause carrying the error, and
+ * is resumed by its number; a detach lets the target go, and another
+ * connection attaches at once [PROTOCOL Debug 'V'] [PROTOCOL Event 'W'].
+ */
+static void a_text_a_failed_condition_and_a_new_debugger(trl_test *test) {
+    trl_conn *target = live_trusted(NULL);
+    trl_conn *debugger = live_trusted(NULL);
+    uint64_t id = 0U;
+    TRL_CHECK(test, trl_debug_id(target, &id) == TRL_OK && trl_debug_attach(debugger, id) == TRL_OK);
+    trl_debug_text *text = NULL;
+    TRL_CHECK(test, trl_debug_text_of(debugger, TRL_DEBUG_PROCEDURE, "ANN", "RAISE_PAY", &text) == TRL_OK &&
+                        strcmp(trl_debug_text_schema(text), "ANN") == 0 &&
+                        strncmp(trl_debug_text_name(text), "RAISE_PAY", 9U) == 0 &&
+                        strstr(trl_debug_text_body(text), "UPDATE STAFF SET SALARY") != NULL);
+    trl_debug_text_free(text);
+    trl_debug_location at = {TRL_DEBUG_PROCEDURE, NULL, "RAISE_PAY", 4U, "NOWHERE > 1"};
+    trl_debug_breakpoint_list *set = NULL;
+    TRL_CHECK(test, trl_debug_break(debugger, &at, &set) == TRL_OK);
+    trl_debug_breakpoint_list_free(set);
+    calling call = {target, "CALL RAISE_PAY(1)", false};
+    pthread_t thread;
+    TRL_CHECK(test, pthread_create(&thread, NULL, call_in, &call) == 0);
+    trl_debug_event *event = NULL;
+    TRL_CHECK(test, paused(debugger, TRL_DEBUG_AT_BREAKPOINT, &event) &&
+                        trl_debug_pause_failed(trl_debug_event_pause(event)) != NULL);
+    uint64_t pause = trl_debug_pause_number(trl_debug_event_pause(event));
+    trl_debug_event_free(event);
+    TRL_CHECK(test, trl_debug_detach(debugger) == TRL_OK);
+    (void)pthread_join(thread, NULL);
+    TRL_CHECK(test, call.ran && pause >= 1U);
+    trl_conn *another = live_trusted(NULL);
+    TRL_CHECK(test, trl_debug_attach(another, id) == TRL_OK && trl_debug_detach(another) == TRL_OK);
+    trl_conn_free(another);
     trl_conn_free(debugger);
     trl_conn_free(target);
 }
@@ -313,7 +361,8 @@ static void the_refusals_keep_the_session(trl_test *test) {
     trl_conn *owner = live_trusted(NULL);
     trl_conn *debugger = live_trusted(NULL);
     TRL_CHECK(test, run(owner, "CREATE USER BOB PASSWORD 'bob secret'") && run(owner, "COMMIT"));
-    TRL_CHECK(test, trl_debug_resume(debugger, TRL_DEBUG_CONTINUE) == TRL_FAILED && refused(debugger, -910, "TBD01"));
+    TRL_CHECK(test,
+              trl_debug_resume(debugger, 1U, TRL_DEBUG_CONTINUE) == TRL_FAILED && refused(debugger, -910, "TBD01"));
     TRL_CHECK(test, trl_debug_attach(debugger, 999999U) == TRL_FAILED && refused(debugger, -919, "08003"));
     uint64_t id = 0U;
     TRL_CHECK(test, trl_debug_id(owner, &id) == TRL_OK && trl_debug_attach(debugger, id) == TRL_OK);
@@ -329,6 +378,9 @@ static void the_refusals_keep_the_session(trl_test *test) {
     trl_debug_location at = {TRL_DEBUG_PROCEDURE, "ANN", "RAISE_PAY", 4U, "PCT > 5"};
     trl_debug_breakpoint_list *set = NULL;
     TRL_CHECK(test, trl_debug_break(bob, &at, &set) == TRL_FAILED && refused(bob, -104, "42000") && set == NULL);
+    trl_debug_text *text = NULL;
+    TRL_CHECK(test, trl_debug_text_of(bob, TRL_DEBUG_PROCEDURE, "ANN", "RAISE_PAY", &text) == TRL_FAILED &&
+                        refused(bob, -104, "42000") && text == NULL);
     TRL_CHECK(test, run(owner, "GRANT DEBUG ON PROCEDURE ANN.RAISE_PAY TO BOB") && run(owner, "COMMIT"));
     TRL_CHECK(test, trl_debug_break(bob, &at, &set) == TRL_OK &&
                         strcmp(trl_debug_breakpoint_condition(set, 0U), "PCT > 5") == 0);
@@ -373,9 +425,8 @@ int main(int argc, char **argv) {
                  run(owner, "COMMIT");
     trl_conn_free(owner);
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(a_debugger_drives_a_paused_procedure),
-        TRL_TEST_CASE(signals_interrupt_no_wait),
-        TRL_TEST_CASE(the_refusals_keep_the_session),
+        TRL_TEST_CASE(a_debugger_drives_a_paused_procedure),          TRL_TEST_CASE(signals_interrupt_no_wait),
+        TRL_TEST_CASE(a_text_a_failed_condition_and_a_new_debugger),  TRL_TEST_CASE(the_refusals_keep_the_session),
         TRL_TEST_CASE(a_running_target_is_interrupted_and_cancelled),
     };
     int result = ready ? trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases)) : EXIT_FAILURE;

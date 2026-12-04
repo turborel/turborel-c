@@ -154,11 +154,11 @@ static void ready_and_challenge(trl_test *test) {
     trl_put_raw(&f.buffer, key, sizeof key);
     trl_put_u32(&f.buffer, 1U);
     trl_put_bytes(&f.buffer, text_of("ping"));
-    trl_put_bytes(&f.buffer, text_of("turborel 0.0.0 (alpha)"));
+    trl_put_bytes(&f.buffer, text_of("turborel 0.1.0"));
     trl_reply reply;
     TRL_CHECK(test, decode_buffer(&f, 'R', &reply) && slice_is(reply.as.ready.authorization, "ANN"));
     TRL_CHECK(test, reply.as.ready.key.length == 16U && reply.as.ready.capabilities.count == 1U);
-    TRL_CHECK(test, slice_is(reply.as.ready.server, "turborel 0.0.0 (alpha)"));
+    TRL_CHECK(test, slice_is(reply.as.ready.server, "turborel 0.1.0"));
     const uint8_t short_key[] = {0, 0, 0, 0, 1};
     TRL_CHECK(test, !decode_bytes(&f, 'R', short_key, sizeof short_key, &reply) && failed_connection(&f));
     fixture_reset(&f);

@@ -216,7 +216,7 @@ static void put_ready(trl_buffer *b) {
     trl_put_raw(b, key, sizeof key);
     trl_put_u32(b, 1U);
     trl_put_bytes(b, text_of("ping"));
-    trl_put_bytes(b, text_of("turborel 0.0.0 (alpha)"));
+    trl_put_bytes(b, text_of("turborel 0.1.0"));
 }
 
 /* Fills the corpus; gives how many samples it holds. */

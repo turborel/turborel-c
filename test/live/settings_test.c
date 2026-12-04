@@ -228,7 +228,7 @@ static void a_certificate_and_a_socket(trl_test *test) {
     trl_format(chain, sizeof chain, "%s", live_path("client.pem"));
     trl_format(query, sizeof query, "tls_mode=verify-full&tls_roots=%s&tls_certificate=%s&tls_key=%s", roots, chain,
                live_path("client.key"));
-    TRL_CHECK(test, connects(uri_of("localhost:17438", query)));
+    TRL_CHECK(test, live_signs_in_by_certificate() && connects(uri_of("localhost:17438", query)));
     trl_format(query, sizeof query, "tls_mode=require&tls_certificate=%s", live_path("client.pem"));
     TRL_CHECK(test, fails_as(uri_of("localhost:17438", query), "08006", "presented with its key"));
     trl_format(query, sizeof query, "tls_mode=require&tls_certificate=%s&tls_key=%s", live_path("none.pem"), chain);

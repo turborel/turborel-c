@@ -124,16 +124,19 @@ int main(void) {
     pthread_t thread;
     pthread_create(&thread, NULL, call_raise_pay, target);
     trl_debug_event *event = NULL;
+    uint64_t pause = 0;
     if (trl_debug_wait(debugger, 10000, &event) == TRL_OK && event != NULL) {
         show(trl_debug_event_pause(event));
+        pause = trl_debug_pause_number(trl_debug_event_pause(event));
     }
     trl_debug_event_free(event);
-    trl_debug_resume(debugger, TRL_DEBUG_OVER);
+    trl_debug_resume(debugger, pause, TRL_DEBUG_OVER);
     if (trl_debug_wait(debugger, 10000, &event) == TRL_OK && event != NULL) {
         show(trl_debug_event_pause(event));
+        pause = trl_debug_pause_number(trl_debug_event_pause(event));
     }
     trl_debug_event_free(event);
-    trl_debug_resume(debugger, TRL_DEBUG_CONTINUE);
+    trl_debug_resume(debugger, pause, TRL_DEBUG_CONTINUE);
     pthread_join(thread, NULL);
     printf("The CALL %s.\n", called ? "completed" : "failed");
     if (trl_debug_detach(debugger) == TRL_OK) {
@@ -169,8 +172,13 @@ the next statement of the frame this one returns to.
 `TRL_DEBUG_CONTINUE` runs to a breakpoint, and `trl_debug_interrupt`
 pauses a running session at its next statement.
 
-A breakpoint may carry a condition over the frame's parameters and
-variables, and then pauses only where it is true:
+Each pause has a number, counted from 1, which `trl_debug_resume`
+names, so a resume meant for a pause that timed out never lets the next
+one go: a resume of another pause, or a second of one, is refused,
+TBD01. A breakpoint may carry a condition over the frame's parameters
+and variables, which the session judges where the breakpoint is hit,
+and then pauses only where it is true; one it cannot judge pauses all
+the same, `trl_debug_pause_failed` giving the error:
 
 ```text
 trl_debug_location at = {TRL_DEBUG_PROCEDURE, NULL, "RAISE_PAY", 5, "PCT > 5"};
@@ -178,6 +186,8 @@ trl_debug_location at = {TRL_DEBUG_PROCEDURE, NULL, "RAISE_PAY", 5, "PCT > 5"};
 
 `trl_debug_breakpoints` lists the breakpoints, `trl_debug_clear` clears
 one, and `trl_debug_stack` gives the paused session's frames again.
+`trl_debug_text_of` gives a routine's whole text, which a breakpoint's
+line and a frame's place count in.
 
 ## When a pause ends by itself
 

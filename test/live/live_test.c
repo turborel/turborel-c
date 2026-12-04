@@ -344,11 +344,17 @@ static void tls13_binds_scram_by_the_exporter(trl_test *test) {
 }
 
 /**
- * Verifies: [CLIENT Connecting] over TLS 1.2, SCRAM-SHA-256-PLUS is bound
+ * Verifies: [CLIENT Connecting] over TLS 1.2, which the server takes once
+ * SERVER.TLS_LEAST_VERSION is 1.2, SCRAM-SHA-256-PLUS is bound
  * by the certificate the server presented, `tls-server-end-point`; and
  * `password` is taken over TLS.
  */
 static void tls12_binds_scram_by_the_certificate(trl_test *test) {
+    trl_conn *owner = live_trusted(NULL);
+    trl_result *set = NULL;
+    TRL_CHECK(test, trl_query(owner, "SET DATABASE SERVER.TLS_LEAST_VERSION = '1.2'", &set) == TRL_OK);
+    trl_result_free(set);
+    trl_conn_free(owner);
     trl_tls *tls = live_tls(false);
     TRL_CHECK(test, trl_tls_at_most_tls12(tls));
     trl_target *target = tls_target(tls, NULL);
@@ -375,6 +381,7 @@ static void tls12_binds_scram_by_the_certificate(trl_test *test) {
  * its common name names.
  */
 static void a_certificate_proves_the_user(trl_test *test) {
+    TRL_CHECK(test, live_signs_in_by_certificate());
     trl_tls *tls = live_tls(true);
     TRL_CHECK(test, tls != NULL);
     trl_target *target = tls_target(tls, "localhost");

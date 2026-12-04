@@ -57,8 +57,11 @@ struct trl_debug_frame {
 /** @brief A pause, holding all it says in its own arena. */
 struct trl_debug_pause {
     trl_arena arena;
+    uint64_t number;
     trl_debug_reason reason;
     uint32_t breakpoint;
+    /** @brief The error of a condition that could not be judged; null if none. */
+    const char *failed;
     trl_debug_frame *frames;
     size_t frame_count;
 };
@@ -85,6 +88,17 @@ struct trl_debug_breakpoint_list {
     trl_debug_breakpoint *items;
     size_t count;
 };
+
+/** @brief A routine's text, its strings in its own arena. */
+struct trl_debug_text {
+    trl_arena arena;
+    const char *schema;
+    const char *name;
+    const char *text;
+};
+
+/** @brief A routine's text of its own of what `wire` says; null if memory cannot be had. */
+trl_debug_text *trl_debug_text_made(const trl_debugged *wire);
 
 /** @brief A pause of its own of what `wire` says; null if memory cannot be had. */
 trl_debug_pause *trl_debug_pause_made(const trl_wire_pause *wire);

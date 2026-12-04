@@ -19,7 +19,7 @@
 #include <string.h>
 
 /* The server's product, as a script tells it. */
-#define SCRIPT_SERVER "turborel 0.0.0 (alpha)"
+#define SCRIPT_SERVER "turborel 0.1.0"
 #define KEY_BYTES 16U
 #define KEY_BYTE 7U
 #define VARYING_LENGTH 20U

@@ -45,7 +45,7 @@ int main(void) {
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN
+turborel 0.1.0, as ANN
 time zone +00:00
 ```
 
@@ -81,7 +81,7 @@ int main(void) {
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN
+turborel 0.1.0, as ANN
 ```
 
 As with `trl_connect`, the connection is freed even when the call fails,
@@ -181,8 +181,8 @@ printf("hits %llu, misses %llu\n", (unsigned long long)hits, (unsigned long long
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN, over TLS
-turborel 0.0.0 (alpha), as ANN, over TLS
+turborel 0.1.0, as ANN, over TLS
+turborel 0.1.0, as ANN, over TLS
 hits 1, misses 1
 ```
 

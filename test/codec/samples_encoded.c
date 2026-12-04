@@ -50,7 +50,8 @@ typedef struct asking {
 
 static bool hello_of(trl_buffer *b, trl_codec_error *e, const asking *a) {
     trl_hello hello = {
-        1U, slice_of("ANN"), slice_of("trust"), {NULL, 0U}, a->asked, a->count, a->attributes, a->attribute_count,
+        1U,       slice_of("ANN"), slice_of("trust"),  {NULL, 0U}, a->asked,
+        a->count, a->attributes,   a->attribute_count, {NULL, 0U}, {NULL, 0U},
     };
     return trl_encode_hello(b, &hello, e);
 }
@@ -64,6 +65,22 @@ static bool hello_ping(trl_buffer *b, trl_codec_error *e) {
 static bool hello_none(trl_buffer *b, trl_codec_error *e) {
     const asking a = {NULL, 0U, NULL, 0U};
     return hello_of(b, e, &a);
+}
+
+/* A Hello as ANN by trust, asking nothing, of the database `database` and the role `role`. */
+static bool hello_named(trl_buffer *b, trl_codec_error *e, const char *database, const char *role) {
+    trl_hello hello = {
+        1U, slice_of("ANN"), slice_of("trust"), {NULL, 0U}, NULL, 0U, NULL, 0U, slice_of(database), slice_of(role),
+    };
+    return trl_encode_hello(b, &hello, e);
+}
+
+static bool hello_database(trl_buffer *b, trl_codec_error *e) {
+    return hello_named(b, e, "SALES", "");
+}
+
+static bool hello_role(trl_buffer *b, trl_codec_error *e) {
+    return hello_named(b, e, "", "CLERK");
 }
 
 static bool hello_every(trl_buffer *b, trl_codec_error *e) {
@@ -102,7 +119,10 @@ static bool hello_attributes_most(trl_buffer *b, trl_codec_error *e) {
 }
 
 static bool hello_scram(trl_buffer *b, trl_codec_error *e) {
-    trl_hello hello = {1U, slice_of("ANN"), slice_of("scram-sha-256"), slice_of("n,,n=,r=abc"), NULL, 0U, NULL, 0U};
+    trl_hello hello = {
+        1U,         slice_of("ANN"), slice_of("scram-sha-256"), slice_of("n,,n=,r=abc"), NULL, 0U, NULL, 0U,
+        {NULL, 0U}, {NULL, 0U},
+    };
     return trl_encode_hello(b, &hello, e);
 }
 
@@ -231,7 +251,13 @@ static bool reset(trl_buffer *b, trl_codec_error *e) {
 }
 
 static bool change_user(trl_buffer *b, trl_codec_error *e) {
-    return trl_encode_change_user(b, slice_of("BOB"), slice_of("password"), slice_of("secret"), e);
+    trl_change_user_request change = {slice_of("BOB"), slice_of("password"), slice_of("secret"), slice_of("")};
+    return trl_encode_change_user(b, &change, e);
+}
+
+static bool change_user_role(trl_buffer *b, trl_codec_error *e) {
+    trl_change_user_request change = {slice_of("BOB"), slice_of("password"), slice_of("secret"), slice_of("CLERK")};
+    return trl_encode_change_user(b, &change, e);
 }
 
 static bool copy_in(trl_buffer *b, trl_codec_error *e) {
@@ -291,6 +317,7 @@ static bool debug_of(trl_buffer *b, trl_codec_error *e, uint8_t what) {
     request.condition = slice_of("PCT > 5");
     request.number = 1U;
     request.action = 1U;
+    request.pause = 1U;
     return trl_encode_debug(b, &request, e);
 }
 
@@ -326,6 +353,15 @@ static bool debug_interrupt(trl_buffer *b, trl_codec_error *e) {
     return debug_of(b, e, TRL_DEBUG_INTERRUPT);
 }
 
+static bool debug_text(trl_buffer *b, trl_codec_error *e) {
+    trl_debug_request request;
+    memset(&request, 0, sizeof request);
+    request.what = TRL_DEBUG_TEXT;
+    request.schema = slice_of("ANN");
+    request.name = slice_of("RAISE_PAY");
+    return trl_encode_debug(b, &request, e);
+}
+
 static bool debug_stack(trl_buffer *b, trl_codec_error *e) {
     return debug_of(b, e, TRL_DEBUG_STACK);
 }
@@ -342,6 +378,8 @@ bool compressed_query(trl_buffer *b, trl_codec_error *e) {
 const sample_request sample_requests[] = {
     {"hello-ping", hello_ping},
     {"hello-none", hello_none},
+    {"hello-database", hello_database},
+    {"hello-role", hello_role},
     {"hello-every", hello_every},
     {"hello-attribute-longest", hello_attribute_longest},
     {"hello-attributes-most", hello_attributes_most},
@@ -372,6 +410,7 @@ const sample_request sample_requests[] = {
     {"ping", ping},
     {"reset", reset},
     {"change-user", change_user},
+    {"change-user-role", change_user_role},
     {"copy-in", copy_in},
     {"copy-in-every-column", copy_in_every_column},
     {"copy-data", copy_data},
@@ -387,6 +426,7 @@ const sample_request sample_requests[] = {
     {"debug-resume", debug_resume},
     {"debug-interrupt", debug_interrupt},
     {"debug-stack", debug_stack},
+    {"debug-text", debug_text},
 };
 
 const size_t sample_request_count = sizeof sample_requests / sizeof sample_requests[0];

@@ -59,7 +59,9 @@ static void replies_within_any_arena(trl_test *test) {
 static bool encode_every_request(fixture *f) {
     const trl_slice capabilities[] = {text_of("ping"), text_of("status")};
     const trl_attribute attribute = {text_of("application"), text_of("report")};
-    trl_hello hello = {1U, text_of("ANN"), text_of("trust"), text_of("x"), capabilities, 2U, &attribute, 1U};
+    trl_hello hello = {
+        1U, text_of("ANN"), text_of("trust"), text_of("x"), capabilities, 2U, &attribute, 1U, {NULL, 0U}, {NULL, 0U},
+    };
     trl_query_request query = {text_of("VALUES 1"), true, &attribute, 1U, true};
     trl_value values[2] = {{TRL_TAG_CHARACTER, {text_of("abc")}}, {TRL_TAG_NULL, {{NULL, 0U}}}};
     trl_execute_request execute = {1U, values, 2U, 0U, false, &attribute, 1U, 2U};
@@ -68,11 +70,12 @@ static bool encode_every_request(fixture *f) {
     trl_copy_in_request copy = {text_of("T"), columns, 1U, false};
     trl_row_values rows[1] = {{values, 2U}};
     uint8_t key[16] = {0};
+    trl_change_user_request change = {text_of("B"), text_of("trust"), text_of(""), text_of("")};
     return trl_encode_hello(&f->buffer, &hello, &f->error) && trl_encode_query(&f->buffer, &query, &f->error) &&
            trl_encode_execute(&f->buffer, &execute, &f->error) && trl_encode_lob(&f->buffer, &append, &f->error) &&
            trl_encode_prepare(&f->buffer, 1U, text_of("SELECT 1"), &f->error) &&
-           trl_encode_change_user(&f->buffer, text_of("B"), text_of("trust"), text_of(""), &f->error) &&
-           trl_encode_copy_in(&f->buffer, &copy, &f->error) && trl_encode_copy_data(&f->buffer, rows, 1U, &f->error) &&
+           trl_encode_change_user(&f->buffer, &change, &f->error) && trl_encode_copy_in(&f->buffer, &copy, &f->error) &&
+           trl_encode_copy_data(&f->buffer, rows, 1U, &f->error) &&
            trl_encode_cancel(&f->buffer, bytes_of(key, sizeof key), &f->error) &&
            trl_encode_answer(&f->buffer, text_of("a"), &f->error);
 }

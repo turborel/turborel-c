@@ -24,7 +24,9 @@ static void the_worked_hello(trl_test *test) {
     fixture f;
     fixture_init(&f);
     const trl_slice capabilities[] = {text_of("ping")};
-    trl_hello hello = {1U, text_of("ANN"), text_of("trust"), {NULL, 0U}, capabilities, 1U, NULL, 0U};
+    trl_hello hello = {
+        1U, text_of("ANN"), text_of("trust"), {NULL, 0U}, capabilities, 1U, NULL, 0U, {NULL, 0U}, {NULL, 0U},
+    };
     TRL_CHECK(test, trl_encode_hello(&f.buffer, &hello, &f.error));
     const uint8_t expected[] = {
         0x48, 0x24, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x41,
@@ -43,7 +45,9 @@ static void hello_carries_attributes(trl_test *test) {
     fixture f;
     fixture_init(&f);
     const trl_attribute attribute = {text_of("application"), text_of("report")};
-    trl_hello hello = {1U, text_of("A"), text_of("trust"), {NULL, 0U}, NULL, 0U, &attribute, 1U};
+    trl_hello hello = {
+        1U, text_of("A"), text_of("trust"), {NULL, 0U}, NULL, 0U, &attribute, 1U, {NULL, 0U}, {NULL, 0U},
+    };
     TRL_CHECK(test, trl_encode_hello(&f.buffer, &hello, &f.error));
     const uint8_t tail[] = {
         1,   1,   0,   0,   0,   11, 0, 0, 0, 'a', 'p', 'p', 'l', 'i', 'c',
@@ -211,7 +215,8 @@ static void describe_is_encoded(trl_test *test) {
 static void authentication_requests(trl_test *test) {
     fixture f;
     fixture_init(&f);
-    TRL_CHECK(test, trl_encode_change_user(&f.buffer, text_of("B"), text_of("trust"), text_of("x"), &f.error));
+    trl_change_user_request change = {text_of("B"), text_of("trust"), text_of("x"), text_of("")};
+    TRL_CHECK(test, trl_encode_change_user(&f.buffer, &change, &f.error));
     TRL_CHECK(test, trl_encode_answer(&f.buffer, text_of("ok"), &f.error));
     const uint8_t expected[] = {
         'U', 19, 0, 0, 0, 1,   0,   0, 0, 'B', 5, 0, 0, 0, 't', 'r', 'u', 's',
@@ -329,14 +334,17 @@ static void fields_that_cannot_be_sent_are_refused(trl_test *test) {
     fixture_init(&f);
     const uint8_t bad[] = {0xFF};
     const trl_slice not_utf8 = {bad, sizeof bad};
-    trl_hello hello = {1U, not_utf8, text_of("trust"), {NULL, 0U}, NULL, 0U, NULL, 0U};
+    trl_hello hello = {
+        1U, not_utf8, text_of("trust"), {NULL, 0U}, NULL, 0U, NULL, 0U, {NULL, 0U}, {NULL, 0U},
+    };
     trl_query_request query = {not_utf8, false, NULL, 0U, false};
     trl_copy_in_request copy = {not_utf8, NULL, 0U, false};
     trl_lob_request create = {TRL_LOB_CREATE, 0U, 0U, 0U, false, 2U, {NULL, 0U}};
     TRL_CHECK(test, !trl_encode_hello(&f.buffer, &hello, &f.error));
     TRL_CHECK(test, !trl_encode_query(&f.buffer, &query, &f.error));
     TRL_CHECK(test, !trl_encode_prepare(&f.buffer, 1U, not_utf8, &f.error));
-    TRL_CHECK(test, !trl_encode_change_user(&f.buffer, not_utf8, text_of("x"), text_of(""), &f.error));
+    trl_change_user_request refused = {not_utf8, text_of("x"), text_of(""), text_of("")};
+    TRL_CHECK(test, !trl_encode_change_user(&f.buffer, &refused, &f.error));
     TRL_CHECK(test, !trl_encode_copy_in(&f.buffer, &copy, &f.error));
     TRL_CHECK(test, !trl_encode_lob(&f.buffer, &create, &f.error));
     TRL_CHECK(test, !trl_encode_copy_data(&f.buffer, NULL, 1U, &f.error));

@@ -29,6 +29,12 @@ trl_conn *live_connect(trl_target *target, trl_mechanism *mechanism, const trl_c
 trl_conn *live_trusted(const trl_conn_options *options);
 
 /**
+ * @brief Lets ANN sign in by its password or by a certificate, as a user
+ * the owner adds signs in by password alone; whether it could.
+ */
+bool live_signs_in_by_certificate(void);
+
+/**
  * @brief Runs a statement by Query, reading its replies to its Complete
  * or Error; `rows` gets the rows it counted, if told.
  */

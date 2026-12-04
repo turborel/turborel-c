@@ -13,7 +13,7 @@
 
 /**
  * Verifies: [DESIGN] D5 the library linked gives the version the header
- * declares, the turborel release it is made for, 0.0.0 in the alpha.
+ * declares, 0.0.0 in the alpha, made for turborel 0.1.0.
  */
 static void library_and_header_agree(trl_test *test) {
     TRL_CHECK(test, strcmp(trl_version(), TRL_VERSION_STRING) == 0);
