@@ -252,7 +252,11 @@ trl_status trl_tls_present_pem(trl_tls *tls, const char *chain, size_t chain_len
     EVP_PKEY_free(private_key);
     BIO_free(chain_bio);
     BIO_free(key_bio);
-    return used ? (ERR_clear_error(), TRL_OK) : failed(tls, "cannot present", "the certificate held in memory");
+    if (!used) {
+        return failed(tls, "cannot present", "the certificate held in memory");
+    }
+    ERR_clear_error();
+    return TRL_OK;
 }
 
 trl_status trl_tls_least_version(trl_tls *tls, const char *version) {

@@ -269,16 +269,35 @@ TRL_API trl_status trl_debug_resume(trl_conn *conn, uint64_t pause, trl_debug_ac
 TRL_API trl_status trl_debug_text_of(trl_conn *conn, trl_debug_kind kind, const char *schema, const char *name,
                                      trl_debug_text **out);
 
-/** @brief The schema of the routine whose text it is. */
+/**
+ * @brief The schema of the routine whose text it is.
+ *
+ * @param text The text.
+ * @return The schema, owned by the text; null of a null text.
+ */
 TRL_API const char *trl_debug_text_schema(const trl_debug_text *text);
 
-/** @brief The specific name of the routine whose text it is. */
+/**
+ * @brief The specific name of the routine whose text it is.
+ *
+ * @param text The text.
+ * @return The name, owned by the text; null of a null text.
+ */
 TRL_API const char *trl_debug_text_name(const trl_debug_text *text);
 
-/** @brief The definition's whole text. */
+/**
+ * @brief The definition's whole text.
+ *
+ * @param text The text.
+ * @return The text, owned by the text; null of a null text.
+ */
 TRL_API const char *trl_debug_text_body(const trl_debug_text *text);
 
-/** @brief Frees a routine's text; null does nothing. */
+/**
+ * @brief Frees a routine's text.
+ *
+ * @param text The text; null does nothing.
+ */
 TRL_API void trl_debug_text_free(trl_debug_text *text);
 
 /**
