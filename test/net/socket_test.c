@@ -299,10 +299,10 @@ static void a_fatal_error_ends_the_requests_behind_it(trl_test *test) {
     TRL_CHECK(test, trl_pipeline_new(conn, &pipeline) == TRL_OK && trl_pipeline_query(pipeline, "VALUES 1") == TRL_OK &&
                         trl_pipeline_query(pipeline, "VALUES 2") == TRL_OK &&
                         trl_pipeline_query(pipeline, "VALUES 3") == TRL_OK);
-    (void)trl_pipeline_run(pipeline);
+    TRL_CHECK(test, trl_pipeline_run(pipeline) == TRL_FAILED && trl_pipeline_count(pipeline) == 3U);
     for (size_t i = 0U; i < trl_pipeline_count(pipeline); ++i) {
         const trl_failure *failure = trl_pipeline_failure(pipeline, i);
-        TRL_CHECK(test, trl_pipeline_outcome(pipeline, i) != TRL_PIPED_DONE && failure != NULL &&
+        TRL_CHECK(test, trl_pipeline_outcome(pipeline, i) == TRL_PIPED_FAILED && failure != NULL &&
                             strcmp(trl_failure_message(failure), "the server is stopping") == 0);
     }
     TRL_CHECK(test, trl_conn_is_lost(conn) &&

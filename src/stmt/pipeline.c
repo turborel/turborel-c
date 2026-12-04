@@ -71,6 +71,8 @@ typedef struct outcome {
     trl_piped piped;
     trl_result *result;
     trl_failure failure;
+    /* Whether it was settled: its reply read, or skipped. */
+    bool settled;
 } outcome;
 
 struct trl_pipeline {
@@ -260,6 +262,7 @@ static bool read_reply(trl_conn *conn, const queued *q, outcome *o) {
     } else {
         read = trl_query_read(conn, &o->result);
     }
+    o->settled = true;
     if (read == TRL_OK) {
         o->piped = TRL_PIPED_DONE;
         return true;
@@ -338,6 +341,7 @@ static bool window_done(running *r, size_t from, size_t to, bool skip) {
     if (skip && any_failed(r->outcomes, from)) {
         for (size_t k = from; k < to; ++k) {
             r->outcomes[k].piped = TRL_PIPED_SKIPPED;
+            r->outcomes[k].settled = true;
         }
         return true;
     }
@@ -438,6 +442,22 @@ static void shown(trl_pipeline *pipeline, running *r) {
     pipeline->outcome_count = at;
 }
 
+/* Gives the outcomes of a run its connection was lost in, by an Error,
+   as the server's last reply, or by its end: each request whose reply
+   never came fails as the connection did [PROTOCOL The end of a connection]. */
+static void lost_outcomes(trl_pipeline *pipeline, running *r) {
+    trl_conn *conn = pipeline->conn;
+    for (size_t i = 0U; i < r->count; ++i) {
+        if (!r->outcomes[i].settled) {
+            r->outcomes[i].piped = TRL_PIPED_FAILED;
+            trl_failure_copy(&r->outcomes[i].failure, &conn->lost_by);
+        }
+    }
+    shown(pipeline, r);
+    free(r->sent);
+    trl_failure_copy(&conn->failure, &conn->lost_by);
+}
+
 trl_status trl_pipeline_run(trl_pipeline *pipeline) {
     if (pipeline == NULL || pipeline->ran) {
         return TRL_INVALID_ARGUMENT;
@@ -458,6 +478,10 @@ trl_status trl_pipeline_run(trl_pipeline *pipeline) {
         trl_failure_init(&r.outcomes[i].failure);
     }
     bool ran = windows_run(&r, skip) && (!skip || settle(&r, began));
+    if (!ran && conn->lost) {
+        lost_outcomes(pipeline, &r);
+        return TRL_FAILED;
+    }
     if (!ran) {
         outcomes_free(r.outcomes, r.count);
         free(r.sent);

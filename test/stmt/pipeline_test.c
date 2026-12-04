@@ -129,10 +129,11 @@ static void a_skipping_batch_is_settled(trl_test *test) {
 
 /**
  * Verifies: [CLIENT Pipelines] run fails as the connection is lost: a
- * reply out of turn, a write that fails; and as a skipping batch cannot
- * be undone to its savepoint, or released, or committed under autocommit.
+ * reply out of turn, the requests before it given their outcomes and
+ * those after it failing as the connection did; a write that fails
+ * [PROTOCOL The end of a connection].
  */
-static void a_run_fails_as_it_cannot_go_on(trl_test *test) {
+static void a_lost_connection_fails_the_requests_after_it(trl_test *test) {
     static const reply_plan broken[] = {PLAN_DONE, PLAN_BROKEN_ROWS};
     serving_sequence sequence = {{PLAN_DONE, true}, broken, 2U, 0U};
     script s;
@@ -143,7 +144,9 @@ static void a_run_fails_as_it_cannot_go_on(trl_test *test) {
     (void)trl_pipeline_query(pipeline, "VALUES 2");
     TRL_CHECK(test, trl_pipeline_run(pipeline) == TRL_FAILED && trl_conn_is_lost(conn));
     TRL_CHECK(test, strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08006") == 0);
-    TRL_CHECK(test, trl_pipeline_count(pipeline) == 0U);
+    TRL_CHECK(test, trl_pipeline_count(pipeline) == 2U && trl_pipeline_outcome(pipeline, 0U) == TRL_PIPED_DONE &&
+                        trl_pipeline_outcome(pipeline, 1U) == TRL_PIPED_FAILED &&
+                        strcmp(trl_failure_sqlstate(trl_pipeline_failure(pipeline, 1U)), "08006") == 0);
     trl_pipeline_free(pipeline);
     trl_conn_free(conn);
     script_free(&s);
@@ -157,6 +160,16 @@ static void a_run_fails_as_it_cannot_go_on(trl_test *test) {
     trl_pipeline_free(pipeline);
     trl_conn_free(conn);
     script_free(&s);
+}
+
+/**
+ * Verifies: [CLIENT Pipelines] run fails as a skipping batch cannot be
+ * undone to its savepoint, or released, or committed under autocommit.
+ */
+static void a_run_fails_as_it_cannot_go_on(trl_test *test) {
+    script s;
+    trl_conn *conn = NULL;
+    trl_pipeline *pipeline = NULL;
     static const reply_plan undo_fails[] = {PLAN_DONE, PLAN_DONE, PLAN_ERROR, PLAN_DONE, PLAN_DONE, PLAN_ERROR};
     static const reply_plan release_fails[] = {
         PLAN_DONE, PLAN_DONE, PLAN_ERROR, PLAN_DONE, PLAN_DONE, PLAN_DONE, PLAN_ERROR,
@@ -186,9 +199,8 @@ static void a_run_fails_as_it_cannot_go_on(trl_test *test) {
 
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(each_request_has_its_outcome),
-        TRL_TEST_CASE(a_pipeline_refuses_null_arguments),
-        TRL_TEST_CASE(a_skipping_batch_is_settled),
+        TRL_TEST_CASE(each_request_has_its_outcome),   TRL_TEST_CASE(a_pipeline_refuses_null_arguments),
+        TRL_TEST_CASE(a_skipping_batch_is_settled),    TRL_TEST_CASE(a_lost_connection_fails_the_requests_after_it),
         TRL_TEST_CASE(a_run_fails_as_it_cannot_go_on),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));

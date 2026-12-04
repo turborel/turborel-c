@@ -109,8 +109,11 @@ TRL_API size_t trl_pipeline_count(const trl_pipeline *pipeline);
  * @param pipeline The pipeline.
  * @return TRL_OK, each outcome then given; TRL_INVALID_ARGUMENT of a null
  * pipeline or one run; TRL_FAILED with the connection's failure, of the
- * connection lost (SQLSTATE 08006), or a skipping batch that cannot be
- * undone; TRL_NO_MEMORY.
+ * connection lost, or a skipping batch that cannot be undone;
+ * TRL_NO_MEMORY. Of the connection lost, by an Error that fails it or by
+ * its end, the outcomes are given too: each request whose reply never came
+ * TRL_PIPED_FAILED with the failure that lost the connection, the
+ * server's Error where it sent one.
  */
 TRL_API trl_status trl_pipeline_run(trl_pipeline *pipeline);
 

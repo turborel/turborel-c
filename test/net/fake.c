@@ -46,10 +46,13 @@
 #define CHUNK 512U
 #define PATH_BYTES 1024U
 
-/* One connection the fake took: its socket, and its TLS if over TLS. */
+/* One connection the fake took: its socket, its TLS if over TLS, and
+   where it is noted that a read of it failed, as the end of the stream
+   does not. */
 typedef struct peer {
     int fd;
     void *ssl;
+    bool *failed;
 } peer;
 
 /* Reads from the peer, through TLS if over it. */
@@ -57,10 +60,18 @@ static ssize_t peer_read(const peer *p, void *into, size_t capacity) {
 #ifdef TRL_HAVE_TLS
     if (p->ssl != NULL) {
         int got = SSL_read((SSL *)p->ssl, into, (int)capacity);
+        if (got <= 0 && SSL_get_error((SSL *)p->ssl, got) != SSL_ERROR_ZERO_RETURN) {
+            *p->failed = true;
+            ERR_clear_error();
+        }
         return got > 0 ? (ssize_t)got : 0;
     }
 #endif
-    return read(p->fd, into, capacity);
+    ssize_t got = read(p->fd, into, capacity);
+    if (got < 0) {
+        *p->failed = true;
+    }
+    return got;
 }
 
 /* Writes to the peer, through TLS if over it. */
@@ -178,7 +189,10 @@ static bool secure(fake *f, peer *p) {
 /* Ends the connection as Turborel's server does, after the last reply:
    TLS ended, if over it; its side shut down; what the client still sends
    read and thrown away until the client closes, END_MOST octets are read,
-   or END_WAIT_MS pass; then the close [PROTOCOL The end of a connection]. */
+   or END_WAIT_MS pass; then the close [PROTOCOL The end of a connection].
+   A connection whose read failed, its TLS among them, as an allocation
+   the tests fail on purpose fails it, has no last reply, and is closed at
+   once. */
 static void end(peer *p) {
 #ifdef TRL_HAVE_TLS
     if (p->ssl != NULL) {
@@ -191,7 +205,7 @@ static void end(peer *p) {
     uint8_t chunk[CHUNK];
     size_t thrown = 0U;
     struct pollfd waiting = {p->fd, POLLIN, 0};
-    while (thrown < END_MOST && poll(&waiting, 1U, END_WAIT_MS) > 0) {
+    while (!*p->failed && thrown < END_MOST && poll(&waiting, 1U, END_WAIT_MS) > 0) {
         ssize_t got = read(p->fd, chunk, sizeof chunk);
         if (got <= 0) {
             break;
@@ -248,12 +262,15 @@ static void *serve(void *argument) {
         if (poll(waiting, 2U, -1) < 1 || (waiting[0].revents & POLLIN) == 0) { // NOLINT(bugprone-signed-bitwise)
             break;
         }
-        peer p = {accept(f->listener, NULL, NULL), NULL};
+        bool failed = false;
+        peer p = {accept(f->listener, NULL, NULL), NULL, &failed};
         if (p.fd < 0) {
             break;
         }
         if (secure(f, &p)) {
             take(f, i, &p);
+        } else {
+            failed = true;
         }
         end(&p);
     }
