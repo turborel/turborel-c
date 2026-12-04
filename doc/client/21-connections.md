@@ -319,11 +319,18 @@ identifier, the key that cancels its statements, which the connection
 keeps secret, the capabilities granted, in the protocol's order, a name
 the protocol does not have passed over, and the server's product. A
 Status or a Notice before Ready is kept, as of the user's default role
-passed over (01T03). A Hello that cannot be written, as of a server that
-refused before reading it, is read past for the one frame the server
-may have sent, and an Error there is the refusal
-[PROTOCOL A refusal before Hello]; an Error of 08T01 is never retried
-[PROTOCOL A refusal not to be retried]. Ready is never compressed; once compression is
+passed over (01T03). The server ends every connection after its last
+reply, a refusal's Error, an Error that fails the connection or the
+end of a session, by shutting its side down and reading what the client
+still sends for a moment before it closes [PROTOCOL The end of a connection].
+So the driver reads the last reply before the end of the stream: a
+request that cannot be written, as a Hello the server refused before
+reading it [PROTOCOL A refusal before Hello], is read past for what the
+server sent, and an Error there is the failure, not the end of the
+stream; a server of TLS alone refuses a client in the clear so, with
+08004. An Error that fails the connection, with requests pipelined
+behind it, fails each of them as it failed the connection. An Error of
+08T01 is never retried [PROTOCOL A refusal not to be retried]. Ready is never compressed; once compression is
 granted, frames are compressed both ways, and a compressed frame
 received when it was not loses the connection
 [PROTOCOL Compressed frames].

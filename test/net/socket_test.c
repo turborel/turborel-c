@@ -252,6 +252,69 @@ static void a_refusal_not_to_be_retried_tries_no_next_server(trl_test *test) {
     fake_stop(&ready);
 }
 
+/**
+ * Verifies: [PROTOCOL The end of a connection] a server of TLS alone
+ * refuses a client in the clear before reading its Hello, with one Error,
+ * and closes as every server does: the client reads the Error before the
+ * end of the stream and reports it (08004), not the end (08006); with
+ * `prefer`, the handshake refused, the client in the clear is refused so
+ * too [CLIENT TLS by mode].
+ */
+static void a_server_of_tls_alone_refuses_a_client_in_the_clear(trl_test *test) {
+    static const char *const modes[] = {"disable", "prefer"};
+    for (size_t i = 0U; i < sizeof modes / sizeof modes[0]; ++i) {
+        fake f;
+        memset(&f, 0, sizeof f);
+        TRL_CHECK(test, fake_start(&f, FAKE_TLS_ALONE, i == 0U ? 1 : 2, NULL));
+        char uri[PATH_BYTES * 2U];
+        trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u/?tls_mode=%s", (unsigned int)f.port, modes[i]);
+        trl_conn *conn = NULL;
+        TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_FAILED && trl_conn_is_lost(conn));
+        const trl_failure *failure = trl_conn_failure(conn);
+        TRL_CHECK(test,
+                  strcmp(trl_failure_sqlstate(failure), "08004") == 0 &&
+                      strcmp(trl_failure_message(failure), "this server takes TCP connections over TLS only") == 0);
+        trl_conn_free(conn);
+        fake_stop(&f);
+    }
+}
+
+/**
+ * Verifies: [PROTOCOL The end of a connection] an Error that fails the
+ * connection, with requests pipelined behind it: the first request fails
+ * with the server's Error, read before the end of the stream, and each
+ * request after it as lost by that Error, never as the end of the stream
+ * (08006 of the driver's own); Terminate's wait for the close, read to the
+ * end, succeeds [PROTOCOL Requests] [CLIENT Pipelines].
+ */
+static void a_fatal_error_ends_the_requests_behind_it(trl_test *test) {
+    fake f;
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_FAILING, 2, NULL));
+    char uri[PATH_BYTES * 2U];
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u/?tls_mode=disable", (unsigned int)f.port);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_OK);
+    trl_pipeline *pipeline = NULL;
+    TRL_CHECK(test, trl_pipeline_new(conn, &pipeline) == TRL_OK && trl_pipeline_query(pipeline, "VALUES 1") == TRL_OK &&
+                        trl_pipeline_query(pipeline, "VALUES 2") == TRL_OK &&
+                        trl_pipeline_query(pipeline, "VALUES 3") == TRL_OK);
+    (void)trl_pipeline_run(pipeline);
+    for (size_t i = 0U; i < trl_pipeline_count(pipeline); ++i) {
+        const trl_failure *failure = trl_pipeline_failure(pipeline, i);
+        TRL_CHECK(test, trl_pipeline_outcome(pipeline, i) != TRL_PIPED_DONE && failure != NULL &&
+                            strcmp(trl_failure_message(failure), "the server is stopping") == 0);
+    }
+    TRL_CHECK(test, trl_conn_is_lost(conn) &&
+                        strcmp(trl_failure_message(trl_conn_failure(conn)), "the server is stopping") == 0);
+    trl_pipeline_free(pipeline);
+    trl_conn_free(conn);
+    conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_OK && trl_conn_terminate(conn) == TRL_OK);
+    trl_conn_free(conn);
+    fake_stop(&f);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -261,6 +324,8 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_cancel_gives_up_in_time),
         TRL_TEST_CASE(a_login_refused_for_now_tries_the_next_server),
         TRL_TEST_CASE(a_refusal_not_to_be_retried_tries_no_next_server),
+        TRL_TEST_CASE(a_server_of_tls_alone_refuses_a_client_in_the_clear),
+        TRL_TEST_CASE(a_fatal_error_ends_the_requests_behind_it),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

@@ -183,35 +183,12 @@ static bool ready(trl_conn *conn, const trl_reply *reply, size_t compress_from) 
     return true;
 }
 
-/* Reads the one frame a server that refused before Hello may have sent,
-   as Hello could not be written: an Error is the refusal, which the
-   connection fails by; else the failure to write stands
-   [PROTOCOL A refusal before Hello]. */
-static bool refused_before_hello(trl_conn *conn) {
-    if (!conn->lost) {
-        return false;
-    }
-    trl_failure unwritten;
-    trl_failure_init(&unwritten);
-    trl_failure_copy(&unwritten, &conn->lost_by);
-    conn->lost = false;
-    trl_reply reply;
-    bool read = trl_conn_receive_one(conn, &reply);
-    if (read && reply.kind == TRL_KIND_ERROR) {
-        trl_failure_from_wire(&conn->failure, &reply.as.error);
-    } else {
-        trl_failure_copy(&conn->failure, &unwritten);
-    }
-    conn->lost = false;
-    trl_conn_lose(conn, &conn->failure);
-    trl_failure_clear(&unwritten);
-    return false;
-}
-
 /* Logs in: Hello, then each Challenge answered, until Ready or Error. */
 static bool log_in(trl_conn *conn, const char *user, trl_mechanism *mechanism, const trl_conn_options *options) {
+    /* A Hello that cannot be written is read past for the refusal the
+       server may have sent before it [PROTOCOL A refusal before Hello]. */
     if (!send_hello(conn, user, mechanism, options)) {
-        return refused_before_hello(conn);
+        return false;
     }
     for (;;) {
         trl_reply reply;

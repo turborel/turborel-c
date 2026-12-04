@@ -9,11 +9,11 @@
 # before 3a07189e), in turborel's main at 045e42a9, with
 # "Parameter modes" of 1afa44c2, and "Debug 'V'", "Debugged 'V'",
 # "Event 'W'" and "Debugging routines" of 5863fe65, "CopyColumns 'O'" of
-# 45cb0d7f, and "A refusal before Hello" and "A refusal not to be
-# retried" of 3a07189e.
+# 45cb0d7f, "A refusal before Hello" and "A refusal not to be retried" of
+# 3a07189e, and "The end of a connection" of 3bcad7bf.
 set(TRL_PROTOCOL_HEADINGS
     "The Native Protocol" "Frames" "Compressed frames" "Values and fields" "Data types" "Values"
-    "JSON values" "Composite fields" "The tail" "Opening a connection" "A refusal before Hello" "A refusal not to be retried" "Mechanisms" "Capabilities" "Requests" "Hello 'H'"
+    "JSON values" "Composite fields" "The tail" "Opening a connection" "A refusal before Hello" "A refusal not to be retried" "Mechanisms" "Capabilities" "The end of a connection" "Requests" "Hello 'H'"
     "Answer 'A'" "Query 'Q'" "Prepare 'P'" "Execute 'E'" "Fetch 'F'" "Close 'C'" "Deallocate 'D'" "Lob 'L'"
     "Cancel 'Z'" "Terminate 'X'" "Describe 'Y'" "Ping 'G'" "Reset 'W'" "ChangeUser 'U'" "CopyIn 'I'"
     "CopyData 'J'" "CopyColumns 'O'" "CopyEnd 'N'" "Debug 'V'" "Replies" "Challenge 'C'" "Ready 'R'" "Prepared 'P'" "Description 'D'"

@@ -40,6 +40,9 @@
 
 #define BACKLOG 4
 #define NS_PER_MS 1000000L
+/* The most a closing server reads of what the client still sends, and how long it waits for it. */
+#define END_MOST 65536U
+#define END_WAIT_MS 1000
 #define CHUNK 512U
 #define PATH_BYTES 1024U
 
@@ -119,6 +122,15 @@ static void slow(const fake *f) {
     }
 }
 
+/* Writes an Error of `sqlstate` and `message`, SQLCODE -919, with no tail. */
+static void last_error(const peer *p, const char *sqlstate, const char *message) {
+    script s;
+    script_init(&s, NULL, NULL);
+    script_error(&s, -919, sqlstate, message, NULL);
+    put(p, s.to_client.data, s.to_client.length);
+    script_free(&s);
+}
+
 /* Answers a login with Ready of `ping`, then reads until Terminate or the
    end; a slow fake answers each Ping, and closes after Terminate, late. */
 static void answer(fake *f, const peer *p) {
@@ -135,6 +147,10 @@ static void answer(fake *f, const peer *p) {
             static const uint8_t pong[] = {TRL_KIND_PONG, 0, 0, 0, 0};
             slow(f);
             put(p, pong, sizeof pong);
+        }
+        if (kind == TRL_KIND_QUERY && f->mode == FAKE_FAILING) {
+            last_error(p, "08006", "the server is stopping");
+            return;
         }
     } while (kind != 0U && kind != TRL_KIND_TERMINATE);
     if (kind == TRL_KIND_TERMINATE) {
@@ -159,7 +175,10 @@ static bool secure(fake *f, peer *p) {
     return true;
 }
 
-/* Ends TLS with the peer, if over it, and closes it. */
+/* Ends the connection as Turborel's server does, after the last reply:
+   TLS ended, if over it; its side shut down; what the client still sends
+   read and thrown away until the client closes, END_MOST octets are read,
+   or END_WAIT_MS pass; then the close [PROTOCOL The end of a connection]. */
 static void end(peer *p) {
 #ifdef TRL_HAVE_TLS
     if (p->ssl != NULL) {
@@ -168,6 +187,17 @@ static void end(peer *p) {
         ERR_clear_error();
     }
 #endif
+    (void)shutdown(p->fd, SHUT_WR);
+    uint8_t chunk[CHUNK];
+    size_t thrown = 0U;
+    struct pollfd waiting = {p->fd, POLLIN, 0};
+    while (thrown < END_MOST && poll(&waiting, 1U, END_WAIT_MS) > 0) {
+        ssize_t got = read(p->fd, chunk, sizeof chunk);
+        if (got <= 0) {
+            break;
+        }
+        thrown += (size_t)got;
+    }
     (void)close(p->fd);
 }
 
@@ -186,12 +216,17 @@ static void refuse(const peer *p, bool held) {
 
 /* Takes one connection as the mode says. */
 static void take(fake *f, int i, peer *p) {
+    if (f->mode == FAKE_TLS_ALONE) {
+        last_error(p, "08004", "this server takes TCP connections over TLS only");
+        return;
+    }
     if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD) {
         f->first[i] = read_frame(f, p);
         refuse(p, f->mode == FAKE_HELD);
         return;
     }
-    if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW) {
+    if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW ||
+        f->mode == FAKE_FAILING) {
         uint8_t kind = read_frame(f, p);
         f->first[i] = kind;
         if (kind == TRL_KIND_HELLO) {

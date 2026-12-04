@@ -2,7 +2,10 @@
  * @file fake.h
  * @brief A server of a test's own over a real socket, on a thread of its
  * own: it answers a login with Ready, or never answers, or closes at
- * once, or answers late, and takes a Cancel.
+ * once, or answers late, or refuses, and takes a Cancel. It ends each
+ * connection as Turborel's server does: its last reply, its side shut
+ * down, what the client still sends read for up to 64 KiB or one second,
+ * then the close [PROTOCOL The end of a connection].
  */
 #ifndef TRL_TEST_NET_FAKE_H
 #define TRL_TEST_NET_FAKE_H
@@ -34,6 +37,11 @@ typedef enum fake_mode {
     FAKE_REFUSING,
     /** @brief Reads Hello, refuses it as the database is held REFUSED (SQLSTATE 08T01), and closes. */
     FAKE_HELD,
+    /** @brief Refuses a client in the clear before reading anything, as a server of TLS alone (08004), and closes. */
+    FAKE_TLS_ALONE,
+    /** @brief As FAKE_READY, but its first Query is answered by an Error that fails the connection (08006), and it
+       closes. */
+    FAKE_FAILING,
 } fake_mode;
 
 /** @brief A fake server. */

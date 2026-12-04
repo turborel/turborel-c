@@ -67,6 +67,37 @@ static bool sent_while_copying(uint8_t kind) {
            kind == TRL_KIND_PING;
 }
 
+/* A request that could not be written, as of a server that closed after
+   its last reply: what it sent before the end of the stream is read, and
+   the Error there, the refusal before Hello or the one that failed the
+   connection, is the failure, the replies before it read past; else the
+   failure to write stands. A write that ran out of time reads nothing, as
+   its server may be there yet [PROTOCOL The end of a connection]. */
+static bool unwritten(trl_conn *conn) {
+    (void)io_lost(conn, "send");
+    if (conn->transport.error.timed_out) {
+        return false;
+    }
+    trl_failure unwritten_by;
+    trl_failure_init(&unwritten_by);
+    trl_failure_copy(&unwritten_by, &conn->lost_by);
+    conn->lost = false;
+    trl_reply reply;
+    bool read = true;
+    while (read) {
+        read = trl_conn_receive_one(conn, &reply);
+        if (read && reply.kind == TRL_KIND_ERROR) {
+            trl_failure_from_wire(&conn->failure, &reply.as.error);
+            trl_failure_copy(&unwritten_by, &conn->failure);
+            read = false;
+        }
+    }
+    conn->lost = false;
+    trl_conn_lose(conn, &unwritten_by);
+    trl_failure_clear(&unwritten_by);
+    return false;
+}
+
 bool trl_conn_send(trl_conn *conn) {
     if (conn->lost) {
         trl_failure_copy(&conn->failure, &conn->lost_by);
@@ -95,7 +126,7 @@ bool trl_conn_send(trl_conn *conn) {
     bool sent = trl_transport_write_all(&conn->transport, frames.bytes, frames.length);
     trl_buffer_free(&conn->out);
     trl_buffer_free(&conn->compressed_out);
-    return sent || io_lost(conn, "send");
+    return sent || unwritten(conn);
 }
 
 /* Reads more bytes into the input; 0 at the stream's end. */
