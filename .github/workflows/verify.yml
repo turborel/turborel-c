@@ -66,14 +66,18 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install unixodbc
       # The live tests run against the nightly server's image (R-TEST-8),
+      # its digest and the engine's commit, the label
+      # org.opencontainers.image.revision, printed first;
       # its turboreld started by the tests themselves, on the host's
       # network, as the runner's user, the workspace its files' directory.
       # macOS and Windows have no turboreld to run, so there the live tests
       # are skipped.
-      - name: The nightly server, for the live tests
+      - name: Engine image
         if: runner.os == 'Linux'
         run: |
           docker pull ghcr.io/turborel/turborel:nightly
+          docker image inspect --format 'digest {{index .RepoDigests 0}}' ghcr.io/turborel/turborel:nightly
+          docker image inspect --format 'revision {{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/turborel/turborel:nightly
           echo "TRL_TEST_SERVER=docker run --rm -i --network host --user $(id -u):$(id -g) -v ${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE} ghcr.io/turborel/turborel:nightly" >> "$GITHUB_ENV"
       - name: Debug, warnings as errors
         timeout-minutes: 30
@@ -102,14 +106,18 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install unixodbc
       # The live tests run against the nightly server's image (R-TEST-8),
+      # its digest and the engine's commit, the label
+      # org.opencontainers.image.revision, printed first;
       # its turboreld started by the tests themselves, on the host's
       # network, as the runner's user, the workspace its files' directory.
       # macOS and Windows have no turboreld to run, so there the live tests
       # are skipped.
-      - name: The nightly server, for the live tests
+      - name: Engine image
         if: runner.os == 'Linux'
         run: |
           docker pull ghcr.io/turborel/turborel:nightly
+          docker image inspect --format 'digest {{index .RepoDigests 0}}' ghcr.io/turborel/turborel:nightly
+          docker image inspect --format 'revision {{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/turborel/turborel:nightly
           echo "TRL_TEST_SERVER=docker run --rm -i --network host --user $(id -u):$(id -g) -v ${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE} ghcr.io/turborel/turborel:nightly" >> "$GITHUB_ENV"
       - name: The tests under AddressSanitizer and UndefinedBehaviorSanitizer
         timeout-minutes: 30
@@ -129,14 +137,18 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install unixodbc
       # The live tests run against the nightly server's image (R-TEST-8),
+      # its digest and the engine's commit, the label
+      # org.opencontainers.image.revision, printed first;
       # its turboreld started by the tests themselves, on the host's
       # network, as the runner's user, the workspace its files' directory.
       # macOS and Windows have no turboreld to run, so there the live tests
       # are skipped.
-      - name: The nightly server, for the live tests
+      - name: Engine image
         if: runner.os == 'Linux'
         run: |
           docker pull ghcr.io/turborel/turborel:nightly
+          docker image inspect --format 'digest {{index .RepoDigests 0}}' ghcr.io/turborel/turborel:nightly
+          docker image inspect --format 'revision {{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/turborel/turborel:nightly
           echo "TRL_TEST_SERVER=docker run --rm -i --network host --user $(id -u):$(id -g) -v ${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE} ghcr.io/turborel/turborel:nightly" >> "$GITHUB_ENV"
       - name: Coverage of src/, held to its floors (R-COV-2)
         run: cmake "-DCOMMAND=cmake;--workflow;--preset;coverage" -P cmake/ci-run.cmake
