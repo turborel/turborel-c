@@ -217,8 +217,9 @@ authorities `tls_roots` and `tls_system_roots` trust, `verify-full` its
 name too, `server_name`'s, else the host's. TLS is 1.3 alone, 1.2 too
 where `tls_least_version` is 1.2, and the key exchange groups offered
 are `tls_key_exchange`'s, in its order, those the TLS library lacks left
-out [CLIENT Connecting]. A Unix socket or a named pipe uses none. A
-connection the default refuses says why and what to do: with no
+out [CLIENT Connecting]. A Unix socket or a named pipe uses none, so
+settings that name local hosts alone need no authority trusted, whatever
+the mode. A connection the default refuses says why and what to do: with no
 authority trusted, to name its PEM file by `tls_roots`, or trust the
 platform's by `tls_system_roots`, or choose a weaker mode knowingly; of
 a certificate that does not verify, to trust its authority by

@@ -197,7 +197,14 @@ static bool presented(const trl_settings *settings, trl_tls *tls, trl_failure *f
    they name; false, with why, if it cannot be made. */
 static bool tls_made(const trl_settings *settings, trl_tls **out, trl_failure *failure) {
     *out = NULL;
-    if (settings->tls_mode == TRL_TLS_DISABLE) {
+    /* A Unix socket or a named pipe uses no TLS, so settings of local
+       hosts alone make none, and need no authority trusted, whatever the
+       mode (turborel's RULES.md D3210). */
+    bool any_tcp = false;
+    for (size_t i = 0U; i < settings->host_count; ++i) {
+        any_tcp = any_tcp || !settings->hosts[i].local;
+    }
+    if (settings->tls_mode == TRL_TLS_DISABLE || !any_tcp) {
         return true;
     }
 #ifndef TRL_HAVE_TLS

@@ -363,6 +363,33 @@ static void a_reopening_server_is_tried_again(trl_test *test) {
     fake_stop(&f);
 }
 
+/**
+ * Verifies: [CLIENT TLS by mode] settings naming a Unix socket alone
+ * connect with no authority trusted, as a socket uses no TLS whatever the
+ * mode, the default verify-full among them [CLIENT Where settings come from].
+ */
+static void a_socket_alone_needs_no_authority(trl_test *test) {
+    /* An absolute path, as settings name a socket by, and a short one, as a socket's path must be. */
+    char path[PATH_BYTES];
+    trl_format(path, sizeof path, "/tmp/trl-alone-%ld.sock", (long)time(NULL));
+    fake f;
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_READY, 1, path));
+    trl_options *options = NULL;
+    (void)trl_options_new(&options);
+    (void)trl_options_set(options, TRL_SETTING_USER, "ann");
+    (void)trl_options_set(options, TRL_SETTING_HOST, path);
+    trl_settings *settings = NULL;
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_settings_resolve(options, &settings) == TRL_OK &&
+                        trl_settings_tls_mode(settings) == TRL_TLS_VERIFY_FULL &&
+                        trl_settings_connect(settings, &conn) == TRL_OK && trl_conn_ping(conn) == TRL_OK);
+    trl_conn_free(conn);
+    trl_settings_free(settings);
+    trl_options_free(options);
+    fake_stop(&f);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -375,6 +402,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_server_of_tls_alone_refuses_a_client_in_the_clear),
         TRL_TEST_CASE(a_fatal_error_ends_the_requests_behind_it),
         TRL_TEST_CASE(a_reopening_server_is_tried_again),
+        TRL_TEST_CASE(a_socket_alone_needs_no_authority),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

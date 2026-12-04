@@ -217,8 +217,8 @@ static void scram_by_password_file(trl_test *test) {
 /**
  * Verifies: [CLIENT Connecting by settings] with no password, the
  * certificate named is presented over TLS and proves the user; one named
- * without its key is refused; a Unix socket uses no TLS whatever the mode
- * [CLIENT TLS by mode].
+ * without its key is refused; a Unix socket uses no TLS whatever the mode,
+ * the default verify-full asking no authority of it [CLIENT TLS by mode].
  */
 static void a_certificate_and_a_socket(trl_test *test) {
     char query[URI_BYTES];
@@ -237,9 +237,16 @@ static void a_certificate_and_a_socket(trl_test *test) {
     (void)trl_options_new(&options);
     (void)trl_options_set(options, TRL_SETTING_USER, "ann");
     (void)trl_options_set(options, TRL_SETTING_HOST, live_path("turborel.sock"));
-    (void)trl_options_set(options, TRL_SETTING_TLS_MODE, "verify-full");
     trl_settings *settings = NULL;
     trl_conn *conn = NULL;
+    /* The default, verify-full, asks no authority of a socket alone. */
+    TRL_CHECK(test, trl_settings_resolve(options, &settings) == TRL_OK &&
+                        trl_settings_tls_mode(settings) == TRL_TLS_VERIFY_FULL &&
+                        trl_settings_connect(settings, &conn) == TRL_OK);
+    trl_conn_free(conn);
+    conn = NULL;
+    trl_settings_free(settings);
+    (void)trl_options_set(options, TRL_SETTING_TLS_MODE, "verify-full");
     TRL_CHECK(test, trl_settings_resolve(options, &settings) == TRL_OK);
     (void)trl_options_set(options, TRL_SETTING_TLS_ROOTS, live_path("ca.pem"));
     trl_settings_free(settings);
