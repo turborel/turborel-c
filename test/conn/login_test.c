@@ -312,6 +312,7 @@ static void before_ready_and_before_hello(trl_test *test) {
     script_init(&s, NULL, NULL);
     script_error(&s, -919, "08004", "the server takes no more connections", NULL);
     s.fail_writes = true;
+    s.bounds = true;
     TRL_CHECK(test,
               script_connect(&s, trust, NULL, &conn) == TRL_FAILED && trl_conn_is_lost(conn) &&
                   strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08004") == 0 &&
@@ -319,6 +320,15 @@ static void before_ready_and_before_hello(trl_test *test) {
     trl_conn_free(conn);
     script_free(&s);
     script_init(&s, NULL, NULL);
+    s.fail_writes = true;
+    s.bounds = true;
+    TRL_CHECK(test, script_connect(&s, trust, NULL, &conn) == TRL_FAILED && trl_conn_is_lost(conn) &&
+                        strncmp(trl_failure_message(trl_conn_failure(conn)), "cannot send", 11U) == 0);
+    trl_conn_free(conn);
+    script_free(&s);
+    /* A stream the program opened, bounded by its maker, is not read past. */
+    script_init(&s, NULL, NULL);
+    script_error(&s, -919, "08004", "the server takes no more connections", NULL);
     s.fail_writes = true;
     TRL_CHECK(test, script_connect(&s, trust, NULL, &conn) == TRL_FAILED && trl_conn_is_lost(conn) &&
                         strncmp(trl_failure_message(trl_conn_failure(conn)), "cannot send", 11U) == 0);

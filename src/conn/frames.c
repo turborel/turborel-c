@@ -73,9 +73,18 @@ static bool sent_while_copying(uint8_t kind) {
    connection, is the failure, the replies before it read past; else the
    failure to write stands. A write that ran out of time reads nothing, as
    its server may be there yet [PROTOCOL The end of a connection]. */
+/* The milliseconds a request that could not be written waits for what
+   the server sent before its end. */
+#define TRL_UNWRITTEN_WAIT_MS 1000U
+
 static bool unwritten(trl_conn *conn) {
     (void)io_lost(conn, "send");
-    if (conn->transport.error.timed_out) {
+    /* A server that closed sent its last reply before its end, so it is
+       read at once; the wait is bounded, as a write may fail of another
+       cause with the server there yet, waiting. A stream the program
+       opened, bounded by its maker, is not read. */
+    if (conn->transport.error.timed_out || conn->transport.ops->bound == NULL ||
+        !conn->transport.ops->bound(&conn->transport, TRL_UNWRITTEN_WAIT_MS)) {
         return false;
     }
     trl_failure unwritten_by;
@@ -92,6 +101,7 @@ static bool unwritten(trl_conn *conn) {
             read = false;
         }
     }
+    (void)conn->transport.ops->bound(&conn->transport, conn->read_ms);
     conn->lost = false;
     trl_conn_lose(conn, &unwritten_by);
     trl_failure_clear(&unwritten_by);
