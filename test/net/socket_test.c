@@ -390,6 +390,79 @@ static void a_socket_alone_needs_no_authority(trl_test *test) {
     fake_stop(&f);
 }
 
+/* Whether a pool of the settings of the fakes at `first` and `second`,
+   the first answering its first Query with a failure, makes its next
+   connection after it without failing; each connection lives a
+   millisecond, so none is reset or kept. */
+static bool pool_goes_on(fake *first, fake *second) {
+    char ports[PATH_BYTES];
+    trl_format(ports, sizeof ports, "%u,%u", (unsigned int)first->port, (unsigned int)second->port);
+    trl_options *options = NULL;
+    (void)trl_options_new(&options);
+    (void)trl_options_set(options, TRL_SETTING_USER, "ann");
+    (void)trl_options_set(options, TRL_SETTING_HOST, "127.0.0.1,127.0.0.1");
+    (void)trl_options_set(options, TRL_SETTING_PORT, ports);
+    (void)trl_options_set(options, TRL_SETTING_TLS_MODE, "disable");
+    trl_settings *settings = NULL;
+    trl_pool *pool = NULL;
+    trl_pool_config config = trl_pool_config_default();
+    config.check = false;
+    config.max_lifetime_ms = 1U;
+    bool passed =
+        trl_settings_resolve(options, &settings) == TRL_OK && trl_pool_of_settings(settings, &config, &pool) == TRL_OK;
+    trl_conn *conn = NULL;
+    trl_result *result = NULL;
+    passed = passed && trl_pool_get(pool, &conn) == TRL_OK && trl_query(conn, "VALUES 1", &result) == TRL_FAILED;
+    trl_sleep_ms(2U);
+    trl_pool_release(pool, conn);
+    conn = NULL;
+    passed = passed && trl_pool_get(pool, &conn) == TRL_OK && trl_conn_ping(conn) == TRL_OK;
+    trl_pool_release(pool, conn);
+    trl_pool_free(pool);
+    trl_settings_free(settings);
+    trl_options_free(options);
+    return passed;
+}
+
+/**
+ * Verifies: [CLIENT Several servers] a server that answers TBS01, its
+ * store's directory taken, or TBR04, a member removed from its group, is
+ * as gone: its connection lost, and a pool's next connection made to the
+ * next host, that server sent nothing more [PROTOCOL Errors and notices].
+ */
+static void a_server_gone_is_passed_for_the_next(trl_test *test) {
+    static const fake_mode modes[] = {FAKE_FENCED, FAKE_REMOVED};
+    for (size_t i = 0U; i < sizeof modes / sizeof modes[0]; ++i) {
+        fake gone;
+        fake kept;
+        memset(&gone, 0, sizeof gone);
+        memset(&kept, 0, sizeof kept);
+        TRL_CHECK(test, fake_start(&gone, modes[i], 2, NULL) && fake_start(&kept, FAKE_READY, 1, NULL));
+        TRL_CHECK(test, pool_goes_on(&gone, &kept));
+        fake_stop(&gone);
+        fake_stop(&kept);
+        TRL_CHECK(test, gone.first[0] == TRL_KIND_HELLO && gone.first[1] == 0U && kept.first[0] == TRL_KIND_HELLO);
+    }
+}
+
+/**
+ * Verifies: [CLIENT Several servers] a server gone is known by its
+ * SQLSTATE alone: a backup's refusal of a change, 25000 of SQLCODE -917
+ * as TBS01 and TBR04 are, keeps the connection, and a pool's next
+ * connection is made to that server again [PROTOCOL Errors and notices].
+ */
+static void a_backups_refusal_keeps_its_host(trl_test *test) {
+    fake backup;
+    fake other;
+    memset(&backup, 0, sizeof backup);
+    memset(&other, 0, sizeof other);
+    TRL_CHECK(test, fake_start(&backup, FAKE_BACKUP, 2, NULL) && fake_start(&other, FAKE_READY, 1, NULL));
+    TRL_CHECK(test, pool_goes_on(&backup, &other));
+    fake_stop(&backup);
+    fake_stop(&other);
+    TRL_CHECK(test, backup.first[1] == TRL_KIND_HELLO && other.first[0] == 0U);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -403,6 +476,8 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_fatal_error_ends_the_requests_behind_it),
         TRL_TEST_CASE(a_reopening_server_is_tried_again),
         TRL_TEST_CASE(a_socket_alone_needs_no_authority),
+        TRL_TEST_CASE(a_server_gone_is_passed_for_the_next),
+        TRL_TEST_CASE(a_backups_refusal_keeps_its_host),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

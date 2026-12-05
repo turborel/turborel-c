@@ -67,6 +67,8 @@ struct trl_conn {
     trl_failure failure;
     /** @brief The failure that lost it. */
     trl_failure lost_by;
+    /** @brief The place among its settings' hosts of the server it was made to; SIZE_MAX if not of settings. */
+    size_t host;
     /** @brief The target it was reached by; null over a program's stream. */
     trl_target *reach;
     /** @brief The session's authorization identifier, as Ready told it. */

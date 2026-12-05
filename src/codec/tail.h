@@ -43,6 +43,10 @@
 #define TRL_TAIL_DATABASE 21U
 /** @brief Tag 22, of Hello and ChangeUser: the role to set before Ready. */
 #define TRL_TAIL_ROLE 22U
+/** @brief Tag 23, of Execute, with `scroll`: the cursor opened scrollable [PROTOCOL Execute 'E']. */
+#define TRL_TAIL_SCROLL 23U
+/** @brief Tag 24, of Fetch, with `scroll`: the orientation the cursor moves by first [PROTOCOL Fetch 'F']. */
+#define TRL_TAIL_ORIENTATION 24U
 
 /** @brief The most attributes a message takes [PROTOCOL The tail]. */
 #define TRL_MAX_ATTRIBUTES 32U

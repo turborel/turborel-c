@@ -147,17 +147,25 @@ void trl_statements_gone(trl_conn *conn) {
     conn->next_statement = 0U;
 }
 
-/* Sends Execute of `statement`'s cursor `number`, of `rows` at most (0
-   for all), ending its transaction if `ends`. */
-static bool send_execute(trl_conn *conn, trl_cursor cursor, const trl_params *params, uint32_t rows, bool ends) {
+/* How an Execute opens its cursor: of `rows` at most (0 for all), ending
+   its transaction if `ends`, scrollable if `scroll`. */
+typedef struct opening {
+    uint32_t rows;
+    bool ends;
+    bool scroll;
+} opening;
+
+/* Sends Execute of `statement`'s cursor `number`, opened as `how` says. */
+static bool send_execute(trl_conn *conn, trl_cursor cursor, const trl_params *params, opening how) {
     trl_execute_request execute;
     memset(&execute, 0, sizeof execute);
     execute.statement = cursor.statement->number;
     execute.cursor = cursor.number;
     execute.values = trl_params_values(params);
     execute.value_count = trl_params_count(params);
-    execute.rows = rows;
-    execute.ends = ends;
+    execute.rows = how.rows;
+    execute.ends = how.ends;
+    execute.scroll = how.scroll;
     execute.attribute_count = trl_conn_query_attributes(conn, &execute.attributes);
     trl_codec_error error = {0, "", ""};
     if (!trl_encode_execute(&conn->out, &execute, &error)) {
@@ -228,40 +236,64 @@ trl_status trl_execute(trl_conn *conn, const trl_statement *statement, const trl
     if (!cursor_given(conn, cursor, out)) {
         return TRL_INVALID_ARGUMENT;
     }
-    if (!send_execute(conn, cursor, params, 0U, conn->autocommit)) {
+    opening how = {0U, conn->autocommit, false};
+    if (!send_execute(conn, cursor, params, how)) {
         return TRL_FAILED;
     }
     return read_result(conn, statement, false, out);
 }
 
-trl_status trl_cursor_open(trl_conn *conn, trl_cursor cursor, const trl_params *params, uint32_t rows,
-                           trl_result **out) {
+/* Opens a cursor, scrollable if `scroll`, with `scroll` granted. */
+static trl_status cursor_opened(trl_conn *conn, trl_cursor cursor, const trl_params *params, opening how,
+                                trl_result **out) {
     if (!cursor_given(conn, cursor, out)) {
         return TRL_INVALID_ARGUMENT;
     }
-    if (!trl_conn_needs(conn, cursor.number == 0U, TRL_CAPABILITY_CURSORS)) {
+    if (!trl_conn_needs(conn, cursor.number == 0U, TRL_CAPABILITY_CURSORS) ||
+        !trl_conn_needs(conn, !how.scroll, TRL_CAPABILITY_SCROLL)) {
         return TRL_FAILED;
     }
-    bool ends = conn->autocommit && trl_conn_granted(conn, TRL_CAPABILITY_FETCH_ENDS);
-    if (!send_execute(conn, cursor, params, rows, ends)) {
+    how.ends = conn->autocommit && trl_conn_granted(conn, TRL_CAPABILITY_FETCH_ENDS);
+    if (!send_execute(conn, cursor, params, how)) {
         return TRL_FAILED;
     }
     return read_result(conn, cursor.statement, true, out);
 }
 
-trl_status trl_cursor_fetch(trl_conn *conn, trl_cursor cursor, uint32_t rows, trl_result **out) {
-    if (!cursor_given(conn, cursor, out)) {
+trl_status trl_cursor_open(trl_conn *conn, trl_cursor cursor, const trl_params *params, uint32_t rows,
+                           trl_result **out) {
+    opening how = {rows, false, false};
+    return cursor_opened(conn, cursor, params, how, out);
+}
+
+trl_status trl_cursor_open_scrollable(trl_conn *conn, trl_cursor cursor, const trl_params *params, uint32_t rows,
+                                      trl_result **out) {
+    opening how = {rows, false, true};
+    return cursor_opened(conn, cursor, params, how, out);
+}
+
+trl_status trl_cursor_fetch_scrolled(trl_conn *conn, trl_cursor cursor, trl_move move, uint32_t rows,
+                                     trl_result **out) {
+    if (!cursor_given(conn, cursor, out) || move.orientation < TRL_FETCH_NEXT ||
+        move.orientation > TRL_FETCH_RELATIVE) {
         return TRL_INVALID_ARGUMENT;
     }
-    if (!trl_conn_needs(conn, cursor.number == 0U, TRL_CAPABILITY_CURSORS)) {
+    if (!trl_conn_needs(conn, cursor.number == 0U, TRL_CAPABILITY_CURSORS) ||
+        !trl_conn_needs(conn, move.orientation == TRL_FETCH_NEXT, TRL_CAPABILITY_SCROLL)) {
         return TRL_FAILED;
     }
+    trl_fetch_request fetch = {cursor.statement->number, rows, cursor.number, move.orientation, move.offset};
     trl_codec_error error = {0, "", ""};
-    if (!trl_encode_fetch(&conn->out, cursor.statement->number, rows, cursor.number, &error)) {
+    if (!trl_encode_fetch(&conn->out, &fetch, &error)) {
         (void)trl_conn_codec_failed(conn, &error);
         return TRL_FAILED;
     }
     return trl_conn_send(conn) ? read_result(conn, cursor.statement, true, out) : TRL_FAILED;
+}
+
+trl_status trl_cursor_fetch(trl_conn *conn, trl_cursor cursor, uint32_t rows, trl_result **out) {
+    trl_move next = {TRL_FETCH_NEXT, 0};
+    return trl_cursor_fetch_scrolled(conn, cursor, next, rows, out);
 }
 
 trl_status trl_cursor_close(trl_conn *conn, trl_cursor cursor) {

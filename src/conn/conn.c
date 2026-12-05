@@ -44,6 +44,7 @@ static trl_conn *unopened(void) {
     conn->input = input;
     trl_failure_init(&conn->failure);
     trl_failure_init(&conn->lost_by);
+    conn->host = SIZE_MAX;
     trl_buffer_init(&conn->body);
     trl_buffer_init(&conn->inflated);
     trl_buffer_init(&conn->out);

@@ -53,7 +53,7 @@ trl_status trl_agent_no_memory(trl_agent *agent) {
 
 /* The status of the failure set: of memory not had, or another. */
 trl_status trl_agent_failed(const trl_agent *agent) {
-    return agent->failure.sqlcode == TRL_SQLCODE_RESOURCES ? TRL_NO_MEMORY : TRL_FAILED;
+    return trl_failure_short_of_memory(&agent->failure) ? TRL_NO_MEMORY : TRL_FAILED;
 }
 
 trl_status trl_agent_new(trl_agent_connector connect, void *context, trl_agent **out) {

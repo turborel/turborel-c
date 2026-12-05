@@ -191,12 +191,40 @@ static void hosts_are_shuffled_by_their_seed(trl_test *test) {
     TRL_CHECK(test, one[0] == 0U);
 }
 
+/**
+ * Verifies: [CLIENT Where settings come from] an application_name of 1024
+ * bytes, an attribute's longest value, is taken, and one longer refused
+ * (SQLSTATE 08001) before any host is tried [PROTOCOL The tail].
+ */
+static void an_application_name_is_bounded(trl_test *test) {
+    enum { LONGEST = 1024 };
+    char name[LONGEST + 2];
+    memset(name, 'a', sizeof name - 1U);
+    name[LONGEST] = '\0';
+    trl_options *options = NULL;
+    (void)trl_options_new(&options);
+    (void)trl_options_set(options, TRL_SETTING_USER, "u");
+    (void)trl_options_set(options, TRL_SETTING_APPLICATION_NAME, name);
+    environment none = {{NULL}, {NULL}, 0U};
+    trl_settings *settings = laid(options, &none);
+    TRL_CHECK(test, trl_settings_failure(settings) == NULL || trl_failure_sqlcode(trl_settings_failure(settings)) == 0);
+    trl_settings_free(settings);
+    name[LONGEST] = 'a';
+    name[LONGEST + 1] = '\0';
+    (void)trl_options_set(options, TRL_SETTING_APPLICATION_NAME, name);
+    settings = laid(options, &none);
+    TRL_CHECK(test, unable(trl_settings_failure(settings), "application_name is past an attribute's bounds"));
+    trl_settings_free(settings);
+    trl_options_free(options);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(edges_are_read_as_turborel_client_reads_them),
         TRL_TEST_CASE(uris_and_files_at_their_edges),
         TRL_TEST_CASE(files_are_read_as_turborel_client_reads_them),
         TRL_TEST_CASE(hosts_are_shuffled_by_their_seed),
+        TRL_TEST_CASE(an_application_name_is_bounded),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

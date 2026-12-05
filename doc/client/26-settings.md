@@ -187,7 +187,10 @@ refuses the user, refuses the login for now (SQLSTATE 08004, as while
 its database is opened again), or is of another role is left, and the
 next tried. One that refuses as its database is held REFUSED (SQLSTATE
 08T01) ends the connecting at once, its refusal given as the server
-told it, and no server after it is tried [CLIENT Several servers]. A
+told it, and no server after it is tried [CLIENT Several servers]. One
+whose database serves nothing more (SQLSTATE TBS01 or TBR04) is left as
+one gone, and the next tried; a connection it answers so later is lost,
+and a pool of the settings passes its host over ([Pools](28-pools.md)). A
 round of the hosts that kept none, one refusing as its database is
 opened again in place (SQLSTATE 08T02), as a replica's node starts, is
 deposed or takes over, is made again after a wait: each wait the longer

@@ -45,6 +45,14 @@ typedef enum fake_mode {
     /** @brief Refuses each login but its last connection's as its database is opened again (08T02), then as FAKE_READY.
      */
     FAKE_REOPENING,
+    /** @brief As FAKE_READY, but its first Query is answered by TBS01, its store's directory taken, and it closes. */
+    FAKE_FENCED,
+    /** @brief As FAKE_READY, but its first Query is answered by TBR04, a member removed from its group, and it closes.
+     */
+    FAKE_REMOVED,
+    /** @brief As FAKE_READY, but its first Query is answered by 25000, SQLCODE -917, as a backup refuses a write, and
+       it reads on. */
+    FAKE_BACKUP,
 } fake_mode;
 
 /** @brief A fake server. */
@@ -71,6 +79,8 @@ typedef struct fake {
     int stop[2];
     /** @brief Its thread. */
     pthread_t thread;
+    /** @brief Whether a FAKE_BACKUP refused its first Query yet. */
+    bool refused;
 } fake;
 
 /** @brief Starts a fake on TCP at an ephemeral port of 127.0.0.1, or at `path` if not null. */

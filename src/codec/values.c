@@ -242,10 +242,9 @@ bool trl_read_value(trl_reader *reader, trl_value *out) {
         return read_lob_whole(reader, out);
     case TRL_TAG_CLOB:
     case TRL_TAG_BLOB:
-        /* The server's stored form of a large object, which no server
-           sends, though turborel-protocol's reader takes it (RULES.md D8). */
-        return trl_reader_value_fail(reader, TRL_SQLCODE_CORRUPT, TRL_SQLSTATE_CORRUPT,
-                                     "value tags 18 and 19 are a large object's stored form, which no server sends");
+        /* The large object types' tags, which no value has: a value of
+           either is malformed, as a tag of no value is [PROTOCOL Values]. */
+        return trl_reader_fail(reader, "no value has tag 18 or 19, the large object types' tags");
     case TRL_TAG_LOB_LOCATOR:
         return read_lob_locator(reader, out);
     default:

@@ -15,10 +15,11 @@ A call that fails gives `TRL_FAILED`, and the handle keeps the failure:
 its SQLCODE and SQLSTATE, its message, the rule it cites, its position,
 whether a transaction is still active, and its diagnostics
 ([Errors](../client/30-errors.md)). A failure of SQLSTATE class 08, but
-08003, ends the connection, as does one of class 28 as a connection is
+08003, ends the connection, as does TBS01 or TBR04, of a server whose
+database serves nothing more, and one of class 28 as a connection is
 made; every call on a lost connection fails at once with the failure
 that lost it. Every other failure leaves the connection ready for the
-next statement. A warning, of class 01, does not fail the call: it is
+next statement, and none is run again by the driver on its own. A warning, of class 01, does not fail the call: it is
 the completion's SQLSTATE, a condition, or a notice
 ([Errors and Diagnostics](../user/10-errors.md)).
 
@@ -57,12 +58,19 @@ failure, and cites the rule `DESIGN`:
 | 08007 | -922 | a commit in doubt: its outcome is unknown, so the COMMIT is never sent again nor the transaction replayed, and no other server tried; given whole, the connection lost, and the program decides |
 | 08T02 | -919 | a login refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; it passes once the database is open, and connecting by settings makes its round of the hosts again, as [Settings](../client/26-settings.md) says |
 | 08T01 | -919 | a login, or a session's next request, refused while the database is held REFUSED, its message the operator's; given whole, never retried, and no next server tried |
+| 25000, 25001, 25006 | | an invalid transaction state, given whole, the transaction active or not as the Error says |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |
 | 26000 | -921 | a statement executed that is deallocated, or unknown to the session, as after a reset |
 | 28000 | -919 | a login or a ChangeUser refused, which ends the connection |
 | 40002 | -913 | a commit that failed a deferred constraint, the transaction rolled back |
+| 40000, 40001 | | the transaction rolled back, a serialization failure 40001: no transaction is active after it, whatever the Error says, the connection kept, and the transaction never run again by the driver |
+| TB911 | | a conflict with another transaction: the statement undone, the transaction still active, the statement never run again by the driver |
+| TB918 | -918 | the server's memory budget, frames, iterations or statement limit spent: the statement's failure, `TRL_FAILED`, never taken as the driver's own memory not had |
+| TB910, TB912, TB914, TB915, TB916 | | a misuse or defect, a transaction policy's refusal, a damaged table, a file not read or written, stored data failing its checks: each given whole, the connection kept |
 | TBR01 | -920 | a replica that had not applied the log position REPLICATION.READ_AFTER names in time |
+| TBR04 | -917 | a member removed from its replica group: its database serves nothing; the connection is lost, as the server is gone, and a pool of settings makes its next connection to the next host, sending that one nothing more ([Pools](../client/28-pools.md)) |
+| TBS01 | -917 | a database whose store's directory a newer opener took: as TBR04 |
 
 ## The classes the server sends
 
@@ -87,11 +95,11 @@ failure, and cites the rule `DESIGN`:
 | 28 | invalid authorization specification | as a connection is made |
 | 2B, 2E, 2F, 2H | dependent privilege descriptors still exist; invalid connection name; SQL routine exception, and 2FF of SQL/MM's parts; invalid collation name | |
 | 33 to 3F | invalid descriptor, cursor or condition names; cursor sensitivity, external routine and savepoint exceptions; ambiguous cursor name; invalid catalog or schema name | |
-| 40 | transaction rollback | |
+| 40 | transaction rollback; no transaction active after it | |
 | 42 | syntax error or access rule violation, of a statement run directly or prepared alike | |
 | 44 | WITH CHECK OPTION violation | |
 | 54 | program limit exceeded | |
-| TB | Turborel's own | |
+| TB | Turborel's own | TBS01 and TBR04 |
 
 A failure's SQLCODE says the kind of exception, -103 a Syntax Rule
 broken, -201 a constraint, -301 a data exception, -919 a connection

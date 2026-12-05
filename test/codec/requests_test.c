@@ -12,6 +12,7 @@
 #include "codec/values.h"
 #include "fixture.h"
 #include "harness.h"
+#include "turborel/scroll.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -100,7 +101,7 @@ static void execute_is_encoded(trl_test *test) {
     fixture_init(&f);
     trl_value values[2] = {{TRL_TAG_NULL, {{NULL, 0U}}}, {TRL_TAG_BOOLEAN, {{NULL, 0U}}}};
     values[1].as.truth = true;
-    trl_execute_request execute = {7U, values, 2U, 100U, false, NULL, 0U, 0U};
+    trl_execute_request execute = {7U, values, 2U, 100U, false, NULL, 0U, 0U, false};
     TRL_CHECK(test, trl_encode_execute(&f.buffer, &execute, &f.error));
     const uint8_t first[] = {'E', 16, 0, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0, 0, 14, 1, 100, 0, 0, 0, 0};
     TRL_CHECK(test, buffer_is(&f.buffer, first, sizeof first));
@@ -122,7 +123,8 @@ static void statement_requests(trl_test *test) {
     fixture f;
     fixture_init(&f);
     TRL_CHECK(test, trl_encode_prepare(&f.buffer, 1U, text_of("SELECT 1"), &f.error));
-    TRL_CHECK(test, trl_encode_fetch(&f.buffer, 1U, 2U, 0U, &f.error));
+    trl_fetch_request fetch = {1U, 2U, 0U, TRL_FETCH_NEXT, 0};
+    TRL_CHECK(test, trl_encode_fetch(&f.buffer, &fetch, &f.error));
     TRL_CHECK(test, trl_encode_close(&f.buffer, 1U, 4U, &f.error));
     TRL_CHECK(test, trl_encode_deallocate(&f.buffer, 1U, &f.error));
     const uint8_t expected[] = {
@@ -349,9 +351,37 @@ static void fields_that_cannot_be_sent_are_refused(trl_test *test) {
     TRL_CHECK(test, !trl_encode_lob(&f.buffer, &create, &f.error));
     TRL_CHECK(test, !trl_encode_copy_data(&f.buffer, NULL, 1U, &f.error));
     trl_value value = {TRL_TAG_CHARACTER, {not_utf8}};
-    trl_execute_request execute = {1U, &value, 1U, 0U, false, NULL, 0U, 0U};
+    trl_execute_request execute = {1U, &value, 1U, 0U, false, NULL, 0U, 0U, false};
     TRL_CHECK(test, !trl_encode_execute(&f.buffer, &execute, &f.error));
     TRL_CHECK(test, f.buffer.length == 0U && failed_with(&f, TRL_SQLCODE_DATA, TRL_SQLSTATE_NOT_UTF8));
+    fixture_free(&f);
+}
+
+/**
+ * Verifies: [PROTOCOL Fetch 'F'] Fetch's tail tag 24 is written only of a
+ * move other than NEXT: the orientation's byte, then of ABSOLUTE and
+ * RELATIVE J as an `i64 as u64`; an orientation of no move is refused,
+ * nothing written.
+ */
+static void fetch_orientations_are_encoded(trl_test *test) {
+    fixture f;
+    fixture_init(&f);
+    trl_fetch_request first = {1U, 1U, 0U, TRL_FETCH_FIRST, 0};
+    trl_fetch_request last = {1U, 1U, 0U, TRL_FETCH_LAST, 0};
+    trl_fetch_request relative = {1U, 1U, 0U, TRL_FETCH_RELATIVE, 3};
+    TRL_CHECK(test, trl_encode_fetch(&f.buffer, &first, &f.error) && trl_encode_fetch(&f.buffer, &last, &f.error) &&
+                        trl_encode_fetch(&f.buffer, &relative, &f.error));
+    const uint8_t expected[] = {
+        'F', 10, 0, 0,   0,  1, 0, 0, 0, 1, 0, 0, 0, 24, 2, 'F', 10, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0,
+        0,   24, 3, 'F', 18, 0, 0, 0, 1, 0, 0, 0, 1, 0,  0, 0,   24, 5, 3, 0, 0, 0, 0, 0, 0, 0,
+    };
+    TRL_CHECK(test, f.buffer.length == sizeof expected && memcmp(f.buffer.data, expected, sizeof expected) == 0);
+    trl_fetch_request none = {1U, 1U, 0U, TRL_FETCH_NEXT, 0};
+    /* An orientation past the protocol's, as a program's bad value would be. */
+    const int past = TRL_FETCH_RELATIVE + 1;
+    memcpy(&none.orientation, &past, sizeof none.orientation);
+    TRL_CHECK(test, !trl_encode_fetch(&f.buffer, &none, &f.error) && f.buffer.length == sizeof expected &&
+                        f.error.sqlcode == -910);
     fixture_free(&f);
 }
 
@@ -372,6 +402,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(copy_columns_request),
         TRL_TEST_CASE(attributes_out_of_bounds_are_refused),
         TRL_TEST_CASE(fields_that_cannot_be_sent_are_refused),
+        TRL_TEST_CASE(fetch_orientations_are_encoded),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

@@ -11,6 +11,7 @@
 
 #include "auth/crypto.h"
 #include "codec/error.h"
+#include "codec/tail.h"
 #include "failure.h"
 #include "format.h"
 #include "memory.h"
@@ -348,6 +349,18 @@ static bool tls_words_of(trl_settings *settings, const trl_layer *laid) {
     return true;
 }
 
+/* Whether the program's name fits an attribute's value; else why,
+   SQLSTATE 08001, before any host is tried [PROTOCOL The tail]. */
+static bool application_bounded(trl_settings *settings, const trl_layer *laid) {
+    const char *name = laid->values[TRL_KEY_APPLICATION_NAME];
+    if (name != NULL && strlen(name) > TRL_MAX_ATTRIBUTE_VALUE) {
+        trl_settings_unable(&settings->failure, "application_name is past an attribute's bounds: its value is at most "
+                                                "1024 bytes");
+        return false;
+    }
+    return true;
+}
+
 /* Reads the settings laid, the defaults for the rest. */
 static bool settings_of(trl_settings *settings, const trl_layer *laid) {
     if (!keep_laid(settings, laid)) {
@@ -361,6 +374,7 @@ static bool settings_of(trl_settings *settings, const trl_layer *laid) {
     const char *hosts = laid->values[TRL_KEY_HOST] == NULL ? TRL_DEFAULT_HOST : laid->values[TRL_KEY_HOST];
     const char *ports = laid->values[TRL_KEY_PORT] == NULL ? "" : laid->values[TRL_KEY_PORT];
     if (!hosts_of(settings, hosts, ports) || !words_of(settings, laid) || !tls_words_of(settings, laid) ||
+        !application_bounded(settings, laid) ||
         !seconds_of(laid->values[TRL_KEY_CONNECT_TIMEOUT], &settings->connect_ms, &settings->failure)) {
         return false;
     }

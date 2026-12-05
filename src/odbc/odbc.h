@@ -219,6 +219,8 @@ struct trl_odbc_stmt {
     size_t rowset;
     /** @brief The rows of the rowset fetched. */
     size_t rowset_rows;
+    /** @brief The row of the rowset SQLSetPos positioned to, from 0, which SQLGetData reads. */
+    size_t positioned;
     /** @brief Whether a rowset has been fetched. */
     bool fetched;
     /** @brief The column SQLGetData last read, 0 for none. */
@@ -237,10 +239,19 @@ struct trl_odbc_stmt {
     bool noscan;
     /** @brief SQL_ATTR_ENABLE_AUTO_IPD off: the IPD left as the application set it after SQLPrepare. */
     bool ipd_manual;
+    /** @brief Whether the statement of the cursor on the server is this one's own, made by SQLExecDirect, to free as
+     * it closes. */
+    bool scrolled_owned;
     /** @brief SQL_ATTR_QUERY_TIMEOUT, in seconds, the session's STATEMENT.TIMEOUT_MS as it runs; 0 for none. */
     SQLULEN query_timeout;
     /** @brief The cursor's name SQLSetCursorName gave, owned; null for the one the driver makes. */
     char *cursor_name;
+    /** @brief The statement whose scrollable cursor on the server is open, or null (`scroll.c`). */
+    trl_statement *scrolled;
+    /** @brief The number of the rowset's first row, from 1; 0 if not known. */
+    long long scroll_start;
+    /** @brief Where the server's cursor is, less the rowset's first row. */
+    long long scroll_d;
     /** @brief The next statement of its connection. */
     trl_odbc_stmt *next;
 };
@@ -282,6 +293,26 @@ SQLRETURN trl_odbc_connect(trl_odbc_dbc *dbc, const char *string, const char *co
 
 /** @brief Gives up the statement's result and its rows, as a cursor closed. */
 void trl_odbc_close_cursor(trl_odbc_stmt *stmt);
+
+/** @brief Fetches the rowset of the result's rows beginning at `first`, from 0; SQL_NO_DATA past the last. */
+SQLRETURN trl_odbc_rowset_fetch(trl_odbc_stmt *stmt, size_t first);
+
+/* A scrollable cursor kept on the server (`scroll.c`). */
+
+/** @brief Whether a query of the statement opens a scrollable cursor on the server. */
+bool trl_odbc_scroll_may(const trl_odbc_stmt *stmt);
+
+/** @brief Opens `statement`'s scrollable cursor on the server, freeing `statement` as it closes if `owned`. */
+SQLRETURN trl_odbc_scroll_open(trl_odbc_stmt *stmt, trl_statement *statement, const trl_params *params, bool owned);
+
+/** @brief Fetches the rowset SQLFetchScroll's `orientation` and `offset` ask for of the server's cursor. */
+SQLRETURN trl_odbc_scroll_fetch(trl_odbc_stmt *stmt, SQLSMALLINT orientation, SQLLEN offset);
+
+/** @brief Gives up the server's cursor, closing it on the server. */
+void trl_odbc_scroll_close(trl_odbc_stmt *stmt);
+
+/** @brief Closes every cursor of `dbc`'s statements, on the server too, as its transaction has ended. */
+void trl_odbc_transaction_ended(trl_odbc_dbc *dbc);
 
 /** @brief Gives up the statement SQLPrepare made, destroying it on the server where it may. */
 void trl_odbc_unprepare(trl_odbc_stmt *stmt);

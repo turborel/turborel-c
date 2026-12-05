@@ -26,7 +26,7 @@ client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
 1.3 with ML-KEM key exchange where the TLS library has it, a client
 certificate from files or held in memory, SCRAM-SHA-256 and
-SCRAM-SHA-256-PLUS, the database and the role a session signs in to, prepared statements and cursors,
+SCRAM-SHA-256-PLUS, the database and the role a session signs in to, prepared statements, cursors and scrollable cursors,
 a CALL's parameter modes and its OUT values, the routine debugger, large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines
 and pools.
@@ -34,7 +34,8 @@ and pools.
 The driver was built in milestones, M0 to M8, each done. It connects to
 a server over each transport, by each mechanism, by settings or a URI;
 runs statements, prepared or not, and reads their rows a batch at a time
-or through cursors; reads and writes large objects; copies, imports and
+or through cursors, scrollable ones moved by any orientation, through
+the C API and ODBC's SQLFetchScroll; reads and writes large objects; copies, imports and
 exports; runs pipelines, pools and the SQL-agent; and gives the standard
 API and the ODBC driver. The last milestone's audit checked every row
 against turborel-client and the spec.

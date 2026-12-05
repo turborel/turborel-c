@@ -14,6 +14,7 @@
 #include "codec/tags.h"
 #include "codec/tail.h"
 #include "codec/values.h"
+#include "turborel/scroll.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -28,6 +29,8 @@
 #define KEY_OCTET 0xA5U
 /* The rows a fetch asks for, a read's count, and the octet C3. */
 #define FETCH_ROWS 100U
+/* The rows of the sample of a scrollable cursor opened. */
+#define SCROLL_ROWS 10U
 #define READ_COUNT 65536U
 #define HALF_A_CHARACTER 0xC3U
 /* The statement, cursor and locators the samples name. */
@@ -174,22 +177,39 @@ static bool execute(trl_buffer *b, trl_codec_error *e) {
     values[1].as.bytes = slice_of("");
     values[2].tag = TRL_TAG_BOOLEAN;
     values[2].as.truth = true;
-    trl_execute_request x = {1U, values, 3U, 2U, false, NULL, 0U, 0U};
+    trl_execute_request x = {1U, values, 3U, 2U, false, NULL, 0U, 0U, false};
     return trl_encode_execute(b, &x, e);
 }
 
 static bool execute_cursor(trl_buffer *b, trl_codec_error *e) {
     const trl_attribute ab = {slice_of("a"), slice_of("b")};
-    trl_execute_request x = {1U, NULL, 0U, 0U, true, &ab, 1U, CURSOR};
+    trl_execute_request x = {1U, NULL, 0U, 0U, true, &ab, 1U, CURSOR, false};
+    return trl_encode_execute(b, &x, e);
+}
+
+static bool execute_scroll(trl_buffer *b, trl_codec_error *e) {
+    trl_execute_request x = {1U, NULL, 0U, SCROLL_ROWS, false, NULL, 0U, 0U, true};
     return trl_encode_execute(b, &x, e);
 }
 
 static bool fetch(trl_buffer *b, trl_codec_error *e) {
-    return trl_encode_fetch(b, 1U, FETCH_ROWS, 0U, e);
+    trl_fetch_request x = {1U, FETCH_ROWS, 0U, TRL_FETCH_NEXT, 0};
+    return trl_encode_fetch(b, &x, e);
 }
 
 static bool fetch_cursor(trl_buffer *b, trl_codec_error *e) {
-    return trl_encode_fetch(b, 1U, UINT32_MAX, CURSOR, e);
+    trl_fetch_request x = {1U, UINT32_MAX, CURSOR, TRL_FETCH_NEXT, 0};
+    return trl_encode_fetch(b, &x, e);
+}
+
+static bool fetch_prior(trl_buffer *b, trl_codec_error *e) {
+    trl_fetch_request x = {1U, 1U, 0U, TRL_FETCH_PRIOR, 0};
+    return trl_encode_fetch(b, &x, e);
+}
+
+static bool fetch_absolute(trl_buffer *b, trl_codec_error *e) {
+    trl_fetch_request x = {1U, 1U, 0U, TRL_FETCH_ABSOLUTE, -2};
+    return trl_encode_fetch(b, &x, e);
 }
 
 static bool close_statement(trl_buffer *b, trl_codec_error *e) {
@@ -394,8 +414,11 @@ const sample_request sample_requests[] = {
     {"prepare", prepare},
     {"execute", execute},
     {"execute-cursor", execute_cursor},
+    {"execute-scroll", execute_scroll},
     {"fetch", fetch},
     {"fetch-cursor", fetch_cursor},
+    {"fetch-prior", fetch_prior},
+    {"fetch-absolute", fetch_absolute},
     {"close", close_statement},
     {"close-cursor", close_cursor},
     {"deallocate", deallocate},

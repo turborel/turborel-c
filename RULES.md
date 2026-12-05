@@ -477,19 +477,7 @@ rule here, the rule is kept:
 - Doc comments are Doxygen's, the convention of C libraries, checked by
   Clang's `-Wdocumentation`, by `rules.source` and by Doxygen.
 
-Where the driver departs from turborel-client itself, each decided alike
-for every Turborel driver, so that each departs as the others do:
-
-- Value tags 18 and 19, a large object's stored form, which no server
-  sends, are refused, though turborel-protocol's reader takes them: the
-  request fails as of any value the client cannot take, SQLCODE -916,
-  SQLSTATE TB916, the rest of its replies read past and the connection
-  kept; a value to send under them is refused, SQLCODE -910.
-- Query attributes past their bounds are refused before sending, SQLCODE
-  -919, SQLSTATE 08006, the connection kept, where turborel-client sends
-  them and the server then fails the connection (D9).
-
-Where it departs from turborel-client on its own:
+Where the driver departs from turborel-client:
 
 - turborel-client parses an XML value's serialization with Turborel's
   own XML parser, which reads a document type declaration and expands
@@ -574,10 +562,15 @@ Where the ODBC driver departs from ODBC 3.x:
   or UTF-32 by its size.
 - Its parameters are one set at a time: an array of parameter sets, data
   at execution, and a streamed output parameter are refused, SQLSTATE
-  HYC00. SQLSetPos and positioned updates are refused so too.
-- Its cursor is the client's: a query's rows are read as it runs, so a
-  forward-only cursor and a static one are the same rows, and a
-  keyset-driven or dynamic one is changed to static, SQLSTATE 01S02.
+  HYC00. SQLSetPos positions to a row of the rowset alone; its other
+  operations and positioned updates are refused so too.
+- A cursor is read-only and insensitive: a keyset-driven or dynamic one
+  is changed to static, SQLSTATE 01S02. A query's rows are read as it
+  runs, the cursor the client's, but under manual commit with `scroll`
+  granted, where a static cursor of a query is the server's scrollable
+  cursor, moved there a rowset at a time and its rows read as reached.
+  So every cursor closes as its transaction ends (SQL_CB_CLOSE), and a
+  rowset reached from the last row has no SQL_ATTR_ROW_NUMBER, 0.
 - A type ODBC has none of, a datetime with a time zone, an interval,
   DECFLOAT, JSON, XML and the composite types, is given as its text, of
   SQL type SQL_VARCHAR, or SQL_LONGVARCHAR for those of no bound; an

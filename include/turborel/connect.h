@@ -93,6 +93,8 @@ extern "C" {
 #define TRL_CAPABILITY_DATABASE "database"
 /** @brief The capability that says Hello and ChangeUser may name the role the session sets, tail 22 *(extension)*. */
 #define TRL_CAPABILITY_ROLE "role"
+/** @brief The capability of scrollable cursors: Execute's tail 23, Fetch's tail 24 *(extension)*. */
+#define TRL_CAPABILITY_SCROLL "scroll"
 
 /** @brief Where a server is: TCP, a Unix socket or named pipe, or TLS. */
 typedef struct trl_target trl_target;

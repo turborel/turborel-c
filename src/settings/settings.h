@@ -109,6 +109,13 @@ const char *trl_setting_name(trl_key key);
 /** @brief The place of the setting named `name`, or -1 if none is. */
 int trl_setting_of(const char *name);
 
+/**
+ * @brief Connects as trl_settings_connect() does, passing over each host
+ * whose place `passed` marks, as one whose server answered TBS01 or TBR04; null
+ * passes none.
+ */
+trl_status trl_settings_connect_passing(const trl_settings *settings, const bool *passed, trl_conn **out);
+
 /** @brief Fails as settings no connection can be made by: SQLCODE -919, SQLSTATE 08001, `message`. */
 void trl_settings_unable(trl_failure *failure, const char *message);
 

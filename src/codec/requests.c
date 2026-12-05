@@ -15,6 +15,7 @@
 #include "codec/tags.h"
 #include "codec/tail.h"
 #include "codec/values.h"
+#include "turborel/scroll.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -107,15 +108,36 @@ bool trl_encode_execute(trl_buffer *buffer, const trl_execute_request *execute, 
     if (written) {
         put_cursor(buffer, execute->cursor);
     }
+    if (written && execute->scroll) {
+        trl_put_u8(buffer, TRL_TAIL_SCROLL);
+    }
     return finish(buffer, start, written, error);
 }
 
-bool trl_encode_fetch(trl_buffer *buffer, uint32_t statement, uint32_t rows, uint32_t cursor, trl_codec_error *error) {
+/* Writes tail tag 24 and the orientation, and J of ABSOLUTE and
+   RELATIVE, unless it is NEXT; false of none of the protocol's. */
+static bool put_orientation(trl_buffer *buffer, const trl_fetch_request *fetch, trl_codec_error *error) {
+    if (fetch->orientation == TRL_FETCH_NEXT) {
+        return true;
+    }
+    if (fetch->orientation > TRL_FETCH_RELATIVE) {
+        trl_codec_fail(error, TRL_SQLCODE_API, TRL_SQLSTATE_API, "not an orientation of a cursor's move");
+        return false;
+    }
+    trl_put_u8(buffer, TRL_TAIL_ORIENTATION);
+    trl_put_u8(buffer, (uint8_t)fetch->orientation);
+    if (fetch->orientation == TRL_FETCH_ABSOLUTE || fetch->orientation == TRL_FETCH_RELATIVE) {
+        trl_put_u64(buffer, (uint64_t)fetch->offset);
+    }
+    return true;
+}
+
+bool trl_encode_fetch(trl_buffer *buffer, const trl_fetch_request *fetch, trl_codec_error *error) {
     size_t start = trl_frame_start(buffer, TRL_KIND_FETCH);
-    trl_put_u32(buffer, statement);
-    trl_put_u32(buffer, rows);
-    put_cursor(buffer, cursor);
-    return finish(buffer, start, true, error);
+    trl_put_u32(buffer, fetch->statement);
+    trl_put_u32(buffer, fetch->rows);
+    put_cursor(buffer, fetch->cursor);
+    return finish(buffer, start, put_orientation(buffer, fetch, error), error);
 }
 
 bool trl_encode_close(trl_buffer *buffer, uint32_t statement, uint32_t cursor, trl_codec_error *error) {

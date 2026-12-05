@@ -242,7 +242,7 @@ static void an_offer_of_the_programs_own(trl_test *test) {
     serving plan = {AFTER_PONG, false, 0U};
     script s;
     trl_conn *conn = connected(&s, &plan, options);
-    TRL_CHECK(test, asked_count(&s) == 23U);
+    TRL_CHECK(test, asked_count(&s) == 24U);
     trl_conn_free(conn);
     script_free(&s);
     TRL_CHECK(test, trl_conn_options_ask_none(options) == TRL_OK);
@@ -452,6 +452,34 @@ static void a_stream_that_bounds_itself(trl_test *test) {
     trl_mechanism_free(trust);
 }
 
+/**
+ * Verifies: [PROTOCOL The tail] a connection's attributes are kept within
+ * the protocol's bounds before anything is sent: a name of 64 bytes and a
+ * value of 1024 are taken, one longer of either refused, and a 33rd
+ * attribute refused.
+ */
+static void connection_attributes_are_bounded(trl_test *test) {
+    enum { NAME_MOST = 64, VALUE_MOST = 1024, MOST = 32 };
+    char name[NAME_MOST + 2];
+    char value[VALUE_MOST + 2];
+    memset(name, 'n', sizeof name - 1U);
+    memset(value, 'v', sizeof value - 1U);
+    name[NAME_MOST + 1] = '\0';
+    value[VALUE_MOST + 1] = '\0';
+    trl_conn_options *options = NULL;
+    TRL_CHECK(test, trl_conn_options_new(&options) == TRL_OK);
+    TRL_CHECK(test, trl_conn_options_attribute(options, name, "x") == TRL_INVALID_ARGUMENT &&
+                        trl_conn_options_attribute(options, "x", value) == TRL_INVALID_ARGUMENT);
+    name[NAME_MOST] = '\0';
+    value[VALUE_MOST] = '\0';
+    TRL_CHECK(test, trl_conn_options_attribute(options, name, value) == TRL_OK);
+    for (int i = 1; i < MOST; ++i) {
+        TRL_CHECK(test, trl_conn_options_attribute(options, "x", "y") == TRL_OK);
+    }
+    TRL_CHECK(test, trl_conn_options_attribute(options, "x", "y") == TRL_INVALID_ARGUMENT);
+    trl_conn_options_free(options);
+}
+
 /* A server trusting the user, which answers every Query with a commit in doubt (08007). */
 static void in_doubt(script *s, uint8_t kind, trl_slice body) {
     (void)body;
@@ -500,6 +528,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(terminate_gives_a_failing_commit),
         TRL_TEST_CASE(a_close_rolls_back_before_terminate),
         TRL_TEST_CASE(a_commit_in_doubt_is_never_sent_again),
+        TRL_TEST_CASE(connection_attributes_are_bounded),
         TRL_TEST_CASE(terminate_reads_past_a_notice_to_its_error),
         TRL_TEST_CASE(a_stream_that_bounds_itself),
     };

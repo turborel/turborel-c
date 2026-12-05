@@ -320,6 +320,14 @@ bool trl_conn_tell(trl_conn *conn, trl_slice name, trl_slice value) {
     return true;
 }
 
+/* The bytes of a SQLSTATE's class. */
+#define TRL_CLASS_BYTES 2U
+
+/* Whether `sqlstate` is of class 40, the transaction rolled back. */
+static bool rolled_back(trl_slice sqlstate) {
+    return sqlstate.length >= TRL_CLASS_BYTES && memcmp(sqlstate.bytes, "40", TRL_CLASS_BYTES) == 0;
+}
+
 /* Notes what a reply says of the session's transaction. */
 static void noted(trl_conn *conn, const trl_reply *reply) {
     switch (reply->kind) {
@@ -328,7 +336,8 @@ static void noted(trl_conn *conn, const trl_reply *reply) {
         trl_conn_completed(conn, &reply->as.complete);
         break;
     case TRL_KIND_ERROR:
-        conn->active = reply->as.error.active;
+        /* Class 40 rolled the transaction back, whatever the flag says. */
+        conn->active = reply->as.error.active && !rolled_back(reply->as.error.sqlstate);
         conn->warning[0] = '\0';
         break;
     case TRL_KIND_DESCRIPTION:

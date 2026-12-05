@@ -30,6 +30,7 @@ static SQLRETURN autocommit_set(trl_odbc_dbc *dbc, bool on) {
         trl_result *result = NULL;
         trl_status committed = trl_query(dbc->conn, "COMMIT", &result);
         trl_result_free(result);
+        trl_odbc_transaction_ended(dbc);
         if (committed != TRL_OK) {
             return trl_odbc_failed(&dbc->diag, trl_conn_failure(dbc->conn));
         }
@@ -346,7 +347,10 @@ static bool binding_number(const trl_odbc_stmt *stmt, SQLINTEGER attribute, SQLU
         *out = stmt->apd->bind_type;
         return true;
     case SQL_ATTR_ROW_NUMBER:
-        *out = stmt->fetched && stmt->rowset_rows > 0U ? (SQLULEN)stmt->rowset + 1U : 0U;
+        *out = 0U;
+        if (stmt->fetched && stmt->rowset_rows > 0U) {
+            *out = stmt->scrolled != NULL ? (SQLULEN)stmt->scroll_start : (SQLULEN)stmt->rowset + 1U;
+        }
         return true;
     case SQL_ATTR_MAX_ROWS:
         *out = stmt->max_rows;
@@ -456,6 +460,7 @@ static SQLRETURN ended(trl_odbc_dbc *dbc, SQLSMALLINT completion) {
     trl_result *result = NULL;
     trl_status ran = trl_query(dbc->conn, completion == SQL_COMMIT ? "COMMIT" : "ROLLBACK", &result);
     trl_result_free(result);
+    trl_odbc_transaction_ended(dbc);
     return ran == TRL_OK ? SQL_SUCCESS : trl_odbc_failed(&dbc->diag, trl_conn_failure(dbc->conn));
 }
 

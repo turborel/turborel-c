@@ -18,6 +18,7 @@
 #include "failure.h"
 #include "format.h"
 #include "memory.h"
+#include "settings/settings.h"
 #include "sync.h"
 #include "turborel/turborel.h"
 
@@ -48,6 +49,9 @@ struct trl_pool {
     void *context;
     /* The settings it connects by, if made of settings, else null. */
     const trl_settings *settings;
+    /* Of settings, each host passed over by the connections made after,
+       as one of its connections was lost by TBS01. */
+    bool *passed;
     trl_pool_config config;
     char **reset;
     held *idle;
@@ -94,6 +98,7 @@ static void pool_destroy(trl_pool *pool) {
     free((void *)pool->reset);
     free(pool->idle);
     free(pool->lent);
+    free(pool->passed);
     free(pool);
 }
 
@@ -116,7 +121,9 @@ static trl_status pool_make(trl_connector connect, void *context, const trl_sett
     pool->holds = 1U;
     pool->idle = trl_calloc(taken->max, sizeof *pool->idle);
     pool->lent = trl_calloc(taken->max, sizeof *pool->lent);
-    bool made = pool->idle != NULL && pool->lent != NULL && reset_copied(pool, taken);
+    size_t hosts = settings == NULL || settings->host_count == 0U ? 1U : settings->host_count;
+    pool->passed = trl_calloc(hosts, sizeof *pool->passed);
+    bool made = pool->idle != NULL && pool->lent != NULL && pool->passed != NULL && reset_copied(pool, taken);
     if (!made || !trl_lock_init(&pool->lock)) {
         pool_destroy(pool);
         return TRL_NO_MEMORY;
@@ -221,11 +228,34 @@ static next next_of(trl_pool *pool, uint64_t deadline, held *idle, held *stale, 
     }
 }
 
+/* Marks the host of a connection of settings lost by TBS01 or TBR04 passed over,
+   under the lock: its server is as gone, and the pool sends it nothing
+   more [CLIENT Several servers]. */
+static void passed_if_fenced(trl_pool *pool, const trl_conn *conn) {
+    if (pool->settings != NULL && conn->host < pool->settings->host_count && trl_failure_server_gone(&conn->lost_by)) {
+        pool->passed[conn->host] = true;
+    }
+}
+
+/* A connection of the settings, each host passed over passed over again. */
+static trl_status settings_connect(trl_pool *pool, trl_conn **conn) {
+    size_t count = pool->settings->host_count == 0U ? 1U : pool->settings->host_count;
+    bool *passed = trl_calloc(count, sizeof *passed);
+    if (passed == NULL) {
+        return TRL_NO_MEMORY;
+    }
+    trl_lock_take(&pool->lock);
+    memcpy(passed, pool->passed, count * sizeof *passed);
+    trl_lock_give(&pool->lock);
+    trl_status made = trl_settings_connect_passing(pool->settings, passed, conn);
+    free(passed);
+    return made;
+}
+
 /* Makes a new connection in the place a get took for it. */
 static trl_status made_one(trl_pool *pool, trl_conn **out) {
     trl_conn *conn = NULL;
-    trl_status made =
-        pool->settings != NULL ? trl_settings_connect(pool->settings, &conn) : pool->connect(pool->context, &conn);
+    trl_status made = pool->settings != NULL ? settings_connect(pool, &conn) : pool->connect(pool->context, &conn);
     trl_lock_take(&pool->lock);
     if (made == TRL_OK && conn != NULL) {
         lend(pool, conn, trl_now_ms());
@@ -248,6 +278,7 @@ static bool handed(trl_pool *pool, held idle) {
     if (answers) {
         lend(pool, idle.conn, idle.made);
     } else {
+        passed_if_fenced(pool, idle.conn);
         unmade(pool);
     }
     trl_lock_give(&pool->lock);
@@ -323,6 +354,7 @@ void trl_pool_release(trl_pool *pool, trl_conn *conn) {
     bool lived = pool->config.max_lifetime_ms != 0U && now - made >= pool->config.max_lifetime_ms;
     bool kept = !lived && trl_pool_reset(conn, &pool->config);
     trl_lock_take(&pool->lock);
+    passed_if_fenced(pool, conn);
     if (kept && pool->idle_count < pool->config.max_idle) {
         held h = {conn, made, trl_now_ms()};
         pool->idle[pool->idle_count++] = h;

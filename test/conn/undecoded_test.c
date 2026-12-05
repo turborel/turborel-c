@@ -261,17 +261,16 @@ static bool loses(broken what) {
 /**
  * Verifies: [PROTOCOL Values and fields] a reply whose frame is whole but
  * holds a value the client cannot take, damaged JSON (SQLSTATE TB916),
- * JSON nested too deep (0A000), a truth byte not 0 or 1, a bad units byte,
- * a value under tag 18 or 19 (RULES.md D8), fails its statement alone, the
- * rest of the statement's replies read past, so the next statement takes
- * its own reply [CLIENT Running statements].
+ * JSON nested too deep (0A000), a truth byte not 0 or 1 or a bad units
+ * byte, fails its statement alone, the rest of the statement's replies
+ * read past, so the next statement takes its own reply
+ * [CLIENT Running statements].
  */
 static void a_bad_value_fails_its_statement_alone(trl_test *test) {
     TRL_CHECK(test, fails_alone(BROKEN_JSON, "TB916"));
     TRL_CHECK(test, fails_alone(BROKEN_DEEP_JSON, "0A000"));
     TRL_CHECK(test, fails_alone(BROKEN_TRUTH, "TB916"));
     TRL_CHECK(test, fails_alone(BROKEN_UNITS, "TB916"));
-    TRL_CHECK(test, fails_alone(BROKEN_STORED_LOB, "TB916"));
 }
 
 /**
@@ -317,11 +316,13 @@ static void a_bad_called_tail_loses_the_connection(trl_test *test) {
 
 /**
  * Verifies: [PROTOCOL Values and fields] a malformed frame, a flag neither
- * 0 nor 1 or a byte after its last field, loses the connection, and the
+ * 0 nor 1, a byte after its last field or a value under tag 18 or 19,
+ * which no value has [PROTOCOL Values], loses the connection, and the
  * next statement is told so.
  */
 static void a_malformed_frame_loses_the_connection(trl_test *test) {
     TRL_CHECK(test, loses(BROKEN_FLAG));
+    TRL_CHECK(test, loses(BROKEN_STORED_LOB));
     TRL_CHECK(test, loses(BROKEN_LONGER));
 }
 

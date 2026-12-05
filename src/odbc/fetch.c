@@ -6,7 +6,7 @@
  * status and the rows fetched told, and SQLGetData giving a column of the
  * rowset's first row, a piece at a time. The rows are all on the client,
  * so a static cursor scrolls; a forward-only one fetches the next rowset
- * alone.
+ * alone. A static cursor kept on the server is moved there (`scroll.c`).
  */
 #include "odbc/convert.h"
 #include "odbc/describe.h"
@@ -152,8 +152,7 @@ static bool rows_put(trl_odbc_stmt *stmt, size_t first, size_t count, size_t *fa
     return warned;
 }
 
-/* Fetches the rowset beginning at row `first`, from 0; SQL_NO_DATA past the last. */
-static SQLRETURN rowset_fetch(trl_odbc_stmt *stmt, size_t first) {
+SQLRETURN trl_odbc_rowset_fetch(trl_odbc_stmt *stmt, size_t first) {
     size_t total = rows_of(stmt);
     size_t size = stmt->ard->array_size == 0U ? 1U : (size_t)stmt->ard->array_size;
     size_t left = first < total ? total - first : 0U;
@@ -161,6 +160,7 @@ static SQLRETURN rowset_fetch(trl_odbc_stmt *stmt, size_t first) {
     free(stmt->got.owned);
     memset(&stmt->got, 0, sizeof stmt->got);
     stmt->got_column = 0U;
+    stmt->positioned = 0U;
     stmt->fetched = true;
     stmt->rowset = first < total ? first : total;
     stmt->rowset_rows = count;
@@ -225,13 +225,16 @@ static SQLRETURN scrolled(trl_odbc_stmt *stmt, SQLSMALLINT orientation, SQLLEN o
     if (orientation != SQL_FETCH_NEXT && stmt->cursor_type == SQL_CURSOR_FORWARD_ONLY) {
         return trl_odbc_fail(&stmt->diag, "HY106", "Fetch type out of range: the cursor is forward only");
     }
+    if (stmt->scrolled != NULL) {
+        return trl_odbc_scroll_fetch(stmt, orientation, offset);
+    }
     size_t first = first_of(stmt, orientation, offset);
     if (first == SIZE_MAX) {
         stmt->fetched = false;
         stmt->rowset_rows = 0U;
         return SQL_NO_DATA;
     }
-    return rowset_fetch(stmt, first);
+    return trl_odbc_rowset_fetch(stmt, first);
 }
 
 TRL_ODBC_EXPORT SQLRETURN SQL_API SQLFetch(SQLHSTMT handle) {
@@ -309,8 +312,9 @@ TRL_ODBC_EXPORT SQLRETURN SQL_API SQLGetData(SQLHSTMT handle, SQLUSMALLINT colum
         free(stmt->got.owned);
         memset(&stmt->got, 0, sizeof stmt->got);
         stmt->got_column = column;
-        stmt->got.value = trl_result_value(stmt->result, stmt->rowset, (size_t)column - 1U);
-        stmt->got.text = trl_result_text(stmt->result, stmt->rowset, (size_t)column - 1U);
+        size_t row = stmt->rowset + stmt->positioned;
+        stmt->got.value = trl_result_value(stmt->result, row, (size_t)column - 1U);
+        stmt->got.text = trl_result_text(stmt->result, row, (size_t)column - 1U);
     }
     trl_odbc_target target = {SQL_C_DEFAULT, data, capacity, indicator, indicator, 0, 0};
     target_of(stmt, column, c_type, &target);
@@ -319,13 +323,25 @@ TRL_ODBC_EXPORT SQLRETURN SQL_API SQLGetData(SQLHSTMT handle, SQLUSMALLINT colum
 
 TRL_ODBC_EXPORT SQLRETURN SQL_API SQLSetPos(SQLHSTMT handle, SQLSETPOSIROW row, SQLUSMALLINT operation,
                                             SQLUSMALLINT lock) {
-    (void)row;
-    (void)operation;
-    (void)lock;
     trl_odbc_stmt *stmt = trl_odbc_stmt_of(handle);
     if (stmt == NULL) {
         return SQL_INVALID_HANDLE;
     }
     trl_odbc_clear(&stmt->diag);
-    return trl_odbc_fail(&stmt->diag, "HYC00", "Optional feature not implemented: positioned operations");
+    if (operation != SQL_POSITION || lock != SQL_LOCK_NO_CHANGE) {
+        /* The cursor is read-only: SQL_POSITION alone, of no lock. */
+        return trl_odbc_fail(&stmt->diag, "HYC00",
+                             "Optional feature not implemented: the cursor is read-only, positioned to a row alone");
+    }
+    if (stmt->result == NULL || !stmt->fetched || stmt->rowset_rows == 0U) {
+        return trl_odbc_fail(&stmt->diag, "24000", "Invalid cursor state");
+    }
+    if (row < 1U || row > stmt->rowset_rows) {
+        return trl_odbc_fail(&stmt->diag, "HY107", "Row value out of range");
+    }
+    free(stmt->got.owned);
+    memset(&stmt->got, 0, sizeof stmt->got);
+    stmt->got_column = 0U;
+    stmt->positioned = (size_t)row - 1U;
+    return SQL_SUCCESS;
 }

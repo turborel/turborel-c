@@ -62,6 +62,7 @@ function(trl_odbc_targets)
     src/odbc/modes.c
     src/odbc/outputs.c
     src/odbc/params.c
+    src/odbc/scroll.c
     src/odbc/text.c
     src/odbc/types.c
     src/odbc/wide.c

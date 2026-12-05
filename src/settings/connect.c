@@ -127,6 +127,7 @@ static void none_kept(tried *t, trl_failure *out) {
 /* A connection under way: the settings, what it asks, its TLS. */
 typedef struct attempt {
     const trl_settings *settings;
+    const bool *passed;
     trl_conn_options *options;
     trl_tls *tls;
     tried tried;
@@ -443,7 +444,17 @@ static trl_status options_of(const trl_settings *settings, trl_conn_options **ou
     return made == TRL_OK ? trl_conn_options_timeouts(*out, settings->connect_ms, 0U) : made;
 }
 
-/* Tries each host in the settings' order; the connection kept, or null. */
+/* Notes a host passed over, as its server answered TBS01 or TBR04 before. */
+static void passed_over(attempt *a, size_t host) {
+    trl_failure gone;
+    trl_failure_init(&gone);
+    trl_settings_unable(&gone, "passed over: its server answered TBS01 or TBR04, and serves nothing more");
+    note(&a->tried, a->settings->hosts[host].name, &gone);
+    trl_failure_clear(&gone);
+}
+
+/* Tries each host in the settings' order, passing over those passed; the
+   connection kept, or null. */
 static trl_conn *each_host(attempt *a, size_t *order) {
     size_t count = a->settings->host_count;
     for (size_t i = 0U; i < count; ++i) {
@@ -454,7 +465,14 @@ static trl_conn *each_host(attempt *a, size_t *order) {
     }
     trl_conn *conn = NULL;
     for (size_t i = 0U; conn == NULL && !a->tried.held && i < count; ++i) {
+        if (a->passed != NULL && a->passed[order[i]]) {
+            passed_over(a, order[i]);
+            continue;
+        }
         conn = at_host(a, order[i]);
+        if (conn != NULL) {
+            conn->host = order[i];
+        }
     }
     return conn;
 }
@@ -496,6 +514,10 @@ static trl_conn *rounds(attempt *a, size_t *order) {
 }
 
 trl_status trl_settings_connect(const trl_settings *settings, trl_conn **out) {
+    return trl_settings_connect_passing(settings, NULL, out);
+}
+
+trl_status trl_settings_connect_passing(const trl_settings *settings, const bool *passed, trl_conn **out) {
     if (out != NULL) {
         *out = NULL;
     }
@@ -505,6 +527,7 @@ trl_status trl_settings_connect(const trl_settings *settings, trl_conn **out) {
     attempt a;
     memset(&a, 0, sizeof a);
     a.settings = settings;
+    a.passed = passed;
     trl_buffer_init(&a.tried.reasons);
     trl_failure_init(&a.tried.last);
     size_t *order = trl_calloc(settings->host_count == 0U ? 1U : settings->host_count, sizeof *order);
@@ -529,7 +552,7 @@ trl_status trl_settings_connect(const trl_settings *settings, trl_conn **out) {
         *out = conn;
         return TRL_OK;
     }
-    trl_status status = trl_failure_sqlcode(&why) == TRL_SQLCODE_RESOURCES ? TRL_NO_MEMORY : TRL_FAILED;
+    trl_status status = trl_failure_short_of_memory(&why) ? TRL_NO_MEMORY : TRL_FAILED;
     *out = status == TRL_FAILED ? trl_conn_failed_with(&why) : NULL;
     trl_failure_clear(&why);
     return *out == NULL && status == TRL_FAILED ? TRL_NO_MEMORY : status;

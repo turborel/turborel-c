@@ -205,11 +205,26 @@ result set; one bound as SQL_PARAM_INPUT leaves its value in the row,
 for SQLFetch. An OUT `?` is sent no value. Another statement's `?`s are
 each SQL_PARAM_INPUT.
 
-All of a query's rows are read when it runs. A static cursor therefore
-scrolls over them in any direction by SQLFetchScroll, and SQLRowCount
-reports how many rows a statement changed. A statement has one result:
-SQLMoreResults returns SQL_NO_DATA. SQLSetPos and positioned updates are
-refused (HYC00).
+A cursor is forward-only unless SQL_ATTR_CURSOR_SCROLLABLE is
+SQL_SCROLLABLE or SQL_ATTR_CURSOR_TYPE is SQL_CURSOR_STATIC; a static
+cursor is insensitive and read-only, and SQLFetchScroll moves it NEXT,
+PRIOR, FIRST, LAST, ABSOLUTE or RELATIVE a rowset at a time. Under
+autocommit, or without `scroll`, or with SQL_ATTR_MAX_ROWS set, all of a
+query's rows are read when it runs and the cursor scrolls over them on
+the client. Under manual commit with `scroll` granted, a static cursor
+of a query is the server's scrollable cursor [PROTOCOL Fetch 'F']: each
+SQLFetchScroll asks for the rowset by the orientation that reaches it,
+and the rows are read as they are reached. The rowsets are the same
+either way. Its SQL_ATTR_ROW_NUMBER is 0 while the rowset was reached
+from the last row. Every cursor closes as its transaction ends, by
+SQLEndTran or by setting autocommit on, as SQL_CURSOR_COMMIT_BEHAVIOR and
+SQL_CURSOR_ROLLBACK_BEHAVIOR, SQL_CB_CLOSE, say; SQLExecute then opens a
+prepared statement's again.
+SQLRowCount reports how many rows a statement changed, and -1 of a
+query. A statement has one result: SQLMoreResults returns SQL_NO_DATA.
+SQLSetPos positions the cursor to a row of the rowset with SQL_POSITION
+and SQL_LOCK_NO_CHANGE, the row SQLGetData then reads; its other
+operations and positioned updates are refused (HYC00).
 
 ### Getting data
 
@@ -305,7 +320,11 @@ lists Turborel's types, mapped as in the table above.
 
 SQLGetInfo reports the driver as `libturborelodbc`, of ODBC version
 03.80, with interface conformance core and SQL conformance SQL-92 entry.
-It reports the DBMS as `Turborel`, at the server's version.
+It reports the DBMS as `Turborel`, at the server's version. Of cursors
+it reports SQL_SO_FORWARD_ONLY and SQL_SO_STATIC; a static cursor's
+SQL_CA1_NEXT, SQL_CA1_ABSOLUTE, SQL_CA1_RELATIVE and
+SQL_CA1_POS_POSITION, read-only; SQL_POS_POSITION alone of SQLSetPos;
+and SQL_GD_BLOCK among SQLGetData's extensions.
 SQLGetFunctions reports each function listed above.
 
 ## ERRORS
@@ -349,7 +368,8 @@ describes each class. The driver's own failures, whose messages begin
 | HY096 | Information type out of range |
 | HY106 | Fetch type out of range, or a scroll of a forward-only cursor |
 | HYT00 | Timeout expired: the statement ran past its query timeout |
-| HYC00 | Optional feature not implemented: arrays of parameters, data at execution, streamed output parameters, positioned operations |
+| HY107 | Row value out of range: SQLSetPos of a row not in the rowset |
+| HYC00 | Optional feature not implemented: arrays of parameters, data at execution, streamed output parameters, SQLSetPos but SQL_POSITION |
 
 ## EXAMPLES
 

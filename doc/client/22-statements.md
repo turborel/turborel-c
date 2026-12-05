@@ -4,7 +4,8 @@
 
 This page describes how the driver gives turborel-client's statements:
 running a statement and its rows, a batch at a time or all at once;
-preparing and executing; cursors and numbered cursors; describe and
+preparing and executing; cursors, numbered cursors and scrollable
+cursors; describe and
 deallocate; several statements in one request; what a completion tells;
 notices and conditions; and the session's control, autocommit, reset,
 change-user and query attributes. The User's Guide's
@@ -346,6 +347,84 @@ fetched or closed that is not. A cursor numbered other than 0 without
 
 [Prepared Statements](../user/04-prepared-statements.md) and
 [Transactions](../user/05-transactions.md) run each.
+
+## Scrollable cursors
+
+### NAME
+
+`trl_orientation`, `trl_move`, `trl_cursor_open_scrollable`,
+`trl_cursor_fetch_scrolled`: a cursor moved by any orientation
+*(extension)*.
+
+### SYNOPSIS
+
+```c
+typedef enum trl_orientation {
+    TRL_FETCH_NEXT = 0,
+    TRL_FETCH_PRIOR = 1,
+    TRL_FETCH_FIRST = 2,
+    TRL_FETCH_LAST = 3,
+    TRL_FETCH_ABSOLUTE = 4,
+    TRL_FETCH_RELATIVE = 5,
+} trl_orientation;
+
+typedef struct trl_move {
+    trl_orientation orientation;
+    int64_t offset;
+} trl_move;
+
+trl_status trl_cursor_open_scrollable(trl_conn *conn, trl_cursor cursor, const trl_params *params,
+                                      uint32_t rows, trl_result **out);
+trl_status trl_cursor_fetch_scrolled(trl_conn *conn, trl_cursor cursor, trl_move move, uint32_t rows,
+                                     trl_result **out);
+```
+
+### DESCRIPTION
+
+A connection asks for `scroll` unless the program's own offer leaves it
+out. `trl_cursor_open_scrollable` sends Execute with tail 23, which opens
+the query's cursor scrollable and read-only, its first rows sent as
+`trl_cursor_open`'s are [PROTOCOL Execute 'E']. The cursor stays open
+past its last row until `trl_cursor_close` or its transaction's end.
+Under autocommit with `fetch-ends`, its transaction ends at its Close
+alone.
+
+`trl_cursor_fetch_scrolled` sends Fetch with tail 24, the orientation
+and, of `TRL_FETCH_ABSOLUTE` and `TRL_FETCH_RELATIVE`, `offset` as J
+[PROTOCOL Fetch 'F']. The cursor moves first, and the row it moves to is
+the batch's first, each after it the next, at most `rows`. ABSOLUTE J
+counts from the last row if J is negative, and RELATIVE J moves back if
+it is. `TRL_FETCH_NEXT` sends no tail 24 and is `trl_cursor_fetch`, of
+any cursor. `trl_result_more` says whether the last move found a row. A
+move before the first row or after the last finds none and leaves the
+cursor there, open: the batch has no row and SQLSTATE 02000.
+
+A scrollable cursor whose transaction ended fails the next Fetch with
+SQLSTATE 24000; `trl_cursor_close` closes it then, and it opens again.
+
+### ERRORS
+
+As `trl_cursor_open`'s. Without `scroll`, the open and a move other
+than `TRL_FETCH_NEXT` give SQLSTATE 08006, sending nothing, the
+connection kept. A move of a cursor not scrollable fails with the
+server's SQLSTATE 42000, the cursor left open where it was, as is a
+cursor after any Fetch that fails. An orientation not one of these gives
+`TRL_INVALID_ARGUMENT`, sending nothing.
+
+### EXAMPLES
+
+```c
+trl_cursor cursor = {statement, 0U};
+trl_result *rows = NULL;
+if (trl_cursor_open_scrollable(conn, cursor, NULL, 10U, &rows) == TRL_OK) {
+    trl_result_free(rows);
+    trl_move last = {TRL_FETCH_LAST, 0};
+    if (trl_cursor_fetch_scrolled(conn, cursor, last, 1U, &rows) == TRL_OK) {
+        trl_result_free(rows);
+    }
+    (void)trl_cursor_close(conn, cursor);
+}
+```
 
 ## Several statements
 

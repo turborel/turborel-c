@@ -13,6 +13,7 @@
 #include "codec/error.h"
 #include "codec/tail.h"
 #include "codec/values.h"
+#include "turborel/scroll.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -86,7 +87,24 @@ typedef struct trl_execute_request {
     size_t attribute_count;
     /** @brief The cursor's number, tail tag 3; 0 is written as nothing. */
     uint32_t cursor;
+    /** @brief Whether the cursor opens scrollable, tail tag 23. */
+    bool scroll;
 } trl_execute_request;
+
+/** @brief A Fetch's fields [PROTOCOL Fetch 'F']. */
+typedef struct trl_fetch_request {
+    /** @brief The statement's number. */
+    uint32_t statement;
+    /** @brief The most rows sent; 0 for all. */
+    uint32_t rows;
+    /** @brief The cursor's number, tail tag 3; 0 is written as nothing. */
+    uint32_t cursor;
+    /** @brief The orientation, tail tag 24: TRL_FETCH_PRIOR to TRL_FETCH_RELATIVE; TRL_FETCH_NEXT is written as
+     * nothing. */
+    trl_orientation orientation;
+    /** @brief J, of TRL_FETCH_ABSOLUTE and TRL_FETCH_RELATIVE. */
+    int64_t offset;
+} trl_fetch_request;
 
 /** @brief A Lob request's fields, by its op [PROTOCOL Lob 'L']. */
 typedef struct trl_lob_request {
@@ -175,13 +193,11 @@ bool trl_encode_execute(trl_buffer *buffer, const trl_execute_request *execute, 
 /**
  * @brief Encodes a Fetch [PROTOCOL Fetch 'F'].
  * @param buffer The buffer.
- * @param statement The statement's number.
- * @param rows The most rows sent; 0 for all.
- * @param cursor The cursor's number, tail tag 3; 0 is written as nothing.
- * @param error Where a failure is recorded.
+ * @param fetch Its fields.
+ * @param error Where an orientation of no move is recorded.
  * @return Nonzero if encoded.
  */
-bool trl_encode_fetch(trl_buffer *buffer, uint32_t statement, uint32_t rows, uint32_t cursor, trl_codec_error *error);
+bool trl_encode_fetch(trl_buffer *buffer, const trl_fetch_request *fetch, trl_codec_error *error);
 
 /**
  * @brief Encodes a Close [PROTOCOL Close 'C'].

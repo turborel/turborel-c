@@ -17,6 +17,10 @@
 #define TRL_RULE_DESIGN "DESIGN"
 /** @brief The SQLSTATE of a login refused, or a secret refused over plain TCP. */
 #define TRL_SQLSTATE_INVALID_AUTHORIZATION "28000"
+/** @brief A database whose store's directory a newer opener took: it serves nothing until it is stopped. */
+#define TRL_SQLSTATE_FENCED "TBS01"
+/** @brief A member removed from its replica group: it serves nothing until its server is stopped. */
+#define TRL_SQLSTATE_REMOVED "TBR04"
 /** @brief The longest message the driver writes of its own, its null included. */
 #define TRL_FAILURE_MESSAGE_BYTES 512U
 
@@ -67,6 +71,13 @@ void trl_failure_broken(trl_failure *failure, const char *message);
 
 /** @brief Sets a failure of memory not had (SQLCODE -918, SQLSTATE TB918). */
 void trl_failure_no_memory(trl_failure *failure);
+
+/** @brief Whether `failure` is the library's own of memory not had, not a server's TB918. */
+bool trl_failure_short_of_memory(const trl_failure *failure);
+
+/** @brief Whether `failure` says its server is as gone: TBS01, its store's directory taken, or TBR04, a member removed
+ * from its group. */
+bool trl_failure_server_gone(const trl_failure *failure);
 
 /** @brief Sets the failure the codec recorded. */
 void trl_failure_from_codec(trl_failure *failure, const trl_codec_error *error);

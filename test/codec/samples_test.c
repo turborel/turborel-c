@@ -23,8 +23,8 @@
 #include <string.h>
 
 /* The samples the file holds at the commit CONFORMANCE.md names, and how many of each side, and compressed. */
-#define SAMPLES 173U
-#define CLIENT_SAMPLES 52U
+#define SAMPLES 176U
+#define CLIENT_SAMPLES 55U
 #define COMPRESSED_SAMPLES 2U
 /* The rows of the compressed server sample. */
 #define COMPRESSED_ROWS 64U
@@ -56,6 +56,7 @@ static bool capability(const char *name) {
         TRL_CAPABILITY_COLUMNS,
         TRL_CAPABILITY_DATABASE,
         TRL_CAPABILITY_ROLE,
+        TRL_CAPABILITY_SCROLL,
     };
     for (size_t i = 0U; i < sizeof known / sizeof known[0]; ++i) {
         if (strcmp(known[i], name) == 0) {

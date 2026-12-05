@@ -98,6 +98,11 @@ it is lost, if its reset fails, if it has lived its time, if more than
 destroyed, or if `max_idle` are idle already. A connection not of the
 pool is closed.
 
+Of a pool of settings, a connection lost by SQLSTATE TBS01 or TBR04,
+of a server whose database serves nothing more, passes its host over:
+each connection the pool makes after it is made to the next host, and
+that server is sent nothing more by the pool [CLIENT Several servers].
+
 `trl_pool_counts` gives how many connections the pool has made, handed
 out and idle, and how many are idle; either pointer may be null.
 

@@ -49,12 +49,15 @@ void trl_failure_clear(trl_failure *failure) {
     trl_failure_init(failure);
 }
 
+/* The message of memory the library could not have. */
+#define TRL_NO_MEMORY_MESSAGE "memory could not be had"
+
 /* The failure of memory not had, kept in strings of the library's own. */
 static void set_no_memory(trl_failure *failure) {
     trl_failure_clear(failure);
     failure->sqlcode = TRL_SQLCODE_RESOURCES;
     trl_format(failure->sqlstate, sizeof failure->sqlstate, "%s", TRL_SQLSTATE_RESOURCES);
-    failure->message = "memory could not be had";
+    failure->message = TRL_NO_MEMORY_MESSAGE;
     failure->rule = TRL_RULE_DESIGN;
     failure->diagnostics[0] = TRL_SEVERITY_ERROR;
 }
@@ -119,7 +122,10 @@ bool trl_failure_ends_connection(const trl_failure *failure) {
     }
     bool another = strcmp(failure->sqlstate, TRL_SQLSTATE_NO_CONNECTION) == 0;
     bool connecting = failure->sqlcode == TRL_SQLCODE_CONNECTION;
-    return (strncmp(failure->sqlstate, "08", TRL_SQLSTATE_CLASS) == 0 && !another) ||
+    /* TBS01 and TBR04: the server's database serves nothing more, so the
+       server is as gone [PROTOCOL Errors and notices]. */
+    bool fenced = trl_failure_server_gone(failure);
+    return (strncmp(failure->sqlstate, "08", TRL_SQLSTATE_CLASS) == 0 && !another) || fenced ||
            (connecting && strncmp(failure->sqlstate, "28", TRL_SQLSTATE_CLASS) == 0);
 }
 
@@ -163,6 +169,16 @@ void trl_failure_broken(trl_failure *failure, const char *message) {
 
 void trl_failure_no_memory(trl_failure *failure) {
     set_no_memory(failure);
+}
+
+bool trl_failure_short_of_memory(const trl_failure *failure) {
+    return trl_failure_sqlcode(failure) == TRL_SQLCODE_RESOURCES &&
+           strcmp(trl_failure_message(failure), TRL_NO_MEMORY_MESSAGE) == 0;
+}
+
+bool trl_failure_server_gone(const trl_failure *failure) {
+    const char *sqlstate = trl_failure_sqlstate(failure);
+    return strcmp(sqlstate, TRL_SQLSTATE_FENCED) == 0 || strcmp(sqlstate, TRL_SQLSTATE_REMOVED) == 0;
 }
 
 void trl_failure_from_codec(trl_failure *failure, const trl_codec_error *error) {

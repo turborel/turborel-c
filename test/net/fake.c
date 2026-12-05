@@ -137,9 +137,28 @@ static void slow(const fake *f) {
 static void last_error(const peer *p, const char *sqlstate, const char *message) {
     script s;
     script_init(&s, NULL, NULL);
-    script_error(&s, -919, sqlstate, message, NULL);
+    /* TBS01, TBR04 and a backup's 25000 are SQLCODE -917; the rest here are of class 08. */
+    script_error(&s, sqlstate[0] == 'T' || sqlstate[0] == '2' ? -917 : -919, sqlstate, message, NULL);
     put(p, s.to_client.data, s.to_client.length);
     script_free(&s);
+}
+
+/* Answers a Query as the fake's mode says, if it answers one: whether it
+   then closes. */
+static bool queried(fake *f, const peer *p) {
+    if (f->mode == FAKE_FAILING) {
+        last_error(p, "08006", "the server is stopping");
+        return true;
+    }
+    if (f->mode == FAKE_FENCED || f->mode == FAKE_REMOVED) {
+        last_error(p, f->mode == FAKE_FENCED ? "TBS01" : "TBR04", "the database serves nothing more");
+        return true;
+    }
+    if (f->mode == FAKE_BACKUP && !f->refused) {
+        f->refused = true;
+        last_error(p, "25000", "a backup refuses a change");
+    }
+    return false;
 }
 
 /* Answers a login with Ready of `ping`, then reads until Terminate or the
@@ -159,8 +178,7 @@ static void answer(fake *f, const peer *p) {
             slow(f);
             put(p, pong, sizeof pong);
         }
-        if (kind == TRL_KIND_QUERY && f->mode == FAKE_FAILING) {
-            last_error(p, "08006", "the server is stopping");
+        if (kind == TRL_KIND_QUERY && queried(f, p)) {
             return;
         }
     } while (kind != 0U && kind != TRL_KIND_TERMINATE);
@@ -246,7 +264,8 @@ static void take(fake *f, int i, peer *p) {
         return;
     }
     if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW ||
-        f->mode == FAKE_FAILING || f->mode == FAKE_REOPENING) {
+        f->mode == FAKE_FAILING || f->mode == FAKE_REOPENING || f->mode == FAKE_FENCED || f->mode == FAKE_REMOVED ||
+        f->mode == FAKE_BACKUP) {
         uint8_t kind = read_frame(f, p);
         f->first[at] = kind;
         if (kind == TRL_KIND_HELLO) {

@@ -94,8 +94,9 @@ static const number_info numbers[] = {
     {.type = SQL_MAX_CONCURRENT_ACTIVITIES, .number = 0U, .small = true},
     {.type = SQL_MAX_DRIVER_CONNECTIONS, .number = 0U, .small = true},
     {.type = SQL_TXN_CAPABLE, .number = SQL_TC_ALL, .small = true},
-    {.type = SQL_CURSOR_COMMIT_BEHAVIOR, .number = SQL_CB_PRESERVE, .small = true},
-    {.type = SQL_CURSOR_ROLLBACK_BEHAVIOR, .number = SQL_CB_PRESERVE, .small = true},
+    /* SQLEndTran closes every cursor, as a scrollable one on the server closes with its transaction. */
+    {.type = SQL_CURSOR_COMMIT_BEHAVIOR, .number = SQL_CB_CLOSE, .small = true},
+    {.type = SQL_CURSOR_ROLLBACK_BEHAVIOR, .number = SQL_CB_CLOSE, .small = true},
     {.type = SQL_CONCAT_NULL_BEHAVIOR, .number = SQL_CB_NULL, .small = true},
     {.type = SQL_CORRELATION_NAME, .number = SQL_CN_ANY, .small = true},
     {.type = SQL_NON_NULLABLE_COLUMNS, .number = SQL_NNC_NON_NULL, .small = true},
@@ -111,11 +112,15 @@ static const number_info numbers[] = {
         .small = false,
     },
     {.type = SQL_DEFAULT_TXN_ISOLATION, .number = SQL_TXN_READ_COMMITTED, .small = false},
-    {.type = SQL_GETDATA_EXTENSIONS, .number = SQL_GD_ANY_COLUMN | SQL_GD_ANY_ORDER | SQL_GD_BOUND, .small = false},
+    {
+        .type = SQL_GETDATA_EXTENSIONS,
+        .number = SQL_GD_ANY_COLUMN | SQL_GD_ANY_ORDER | SQL_GD_BOUND | SQL_GD_BLOCK,
+        .small = false,
+    },
     {.type = SQL_SCROLL_OPTIONS, .number = SQL_SO_FORWARD_ONLY | SQL_SO_STATIC, .small = false},
     {
         .type = SQL_STATIC_CURSOR_ATTRIBUTES1,
-        .number = SQL_CA1_NEXT | SQL_CA1_ABSOLUTE | SQL_CA1_RELATIVE,
+        .number = SQL_CA1_NEXT | SQL_CA1_ABSOLUTE | SQL_CA1_RELATIVE | SQL_CA1_POS_POSITION,
         .small = false,
     },
     {
@@ -123,7 +128,7 @@ static const number_info numbers[] = {
         .number = SQL_CA2_READ_ONLY_CONCURRENCY | SQL_CA2_MAX_ROWS_SELECT,
         .small = false,
     },
-    {.type = SQL_FORWARD_ONLY_CURSOR_ATTRIBUTES1, .number = SQL_CA1_NEXT, .small = false},
+    {.type = SQL_FORWARD_ONLY_CURSOR_ATTRIBUTES1, .number = SQL_CA1_NEXT | SQL_CA1_POS_POSITION, .small = false},
     {
         .type = SQL_FORWARD_ONLY_CURSOR_ATTRIBUTES2,
         .number = SQL_CA2_READ_ONLY_CONCURRENCY | SQL_CA2_MAX_ROWS_SELECT,
@@ -136,7 +141,7 @@ static const number_info numbers[] = {
     {.type = SQL_SCROLL_CONCURRENCY, .number = SQL_SCCO_READ_ONLY, .small = false},
     {.type = SQL_CURSOR_SENSITIVITY, .number = SQL_INSENSITIVE, .small = false},
     {.type = SQL_BOOKMARK_PERSISTENCE, .number = 0U, .small = false},
-    {.type = SQL_POS_OPERATIONS, .number = 0U, .small = false},
+    {.type = SQL_POS_OPERATIONS, .number = SQL_POS_POSITION, .small = false},
     {.type = SQL_POSITIONED_STATEMENTS, .number = 0U, .small = false},
     {.type = SQL_LOCK_TYPES, .number = 0U, .small = false},
     {.type = SQL_STATIC_SENSITIVITY, .number = 0U, .small = false},

@@ -6,7 +6,7 @@ A statement prepared once is run many times, with other values each
 time. This chapter shows how a program prepares a statement, its
 parameters written `?`, gives them values and executes it; how it reads
 a query's rows through a cursor, a part at a time, several cursors of one
-statement at once; how it calls a procedure; and how it describes a
+statement at once, and a cursor that scrolls; how it calls a procedure; and how it describes a
 statement and lets it go. [Statements and Cursors](../client/22-statements.md)
 gives each function in full.
 
@@ -212,6 +212,58 @@ second cursor: 1 column, ID
 
 Without `cursors`, a cursor numbered other than 0 fails before anything
 is sent.
+
+### Scrollable cursors
+
+With the server's capability `scroll`, which a connection asks for,
+`trl_cursor_open_scrollable` opens a cursor that moves in any direction,
+and `trl_cursor_fetch_scrolled` moves it first, then reads from the row
+it moved to: to the next or prior row, the first or the last, the Nth
+row, from the last if N is negative, or N rows on or back. A move off
+either end finds no row, SQLSTATE 02000, and the cursor stays open:
+
+```c
+trl_statement *query = NULL;
+trl_prepare(conn, "SELECT NAME FROM PARTS ORDER BY ID", &query);
+trl_cursor cursor = {query, 0};
+trl_result *part = NULL;
+if (trl_cursor_open_scrollable(conn, cursor, NULL, 1, &part) == TRL_OK) {
+    trl_result_free(part);
+    const trl_move moves[] = {
+        {TRL_FETCH_LAST, 0},
+        {TRL_FETCH_PRIOR, 0},
+        {TRL_FETCH_ABSOLUTE, 1},
+        {TRL_FETCH_RELATIVE, 5},
+    };
+    for (size_t i = 0; i < sizeof moves / sizeof moves[0]; ++i) {
+        part = NULL;
+        if (trl_cursor_fetch_scrolled(conn, cursor, moves[i], 1, &part) != TRL_OK) {
+            print_failure(conn);
+            break;
+        }
+        if (trl_result_row_count(part) == 0) {
+            printf("no row (SQLSTATE %s)\n", trl_result_sqlstate(part));
+        } else {
+            size_t length = 0;
+            const char *name = trl_value_text(trl_result_value(part, 0, 0), &length);
+            printf("%.*s\n", (int)length, name);
+        }
+        trl_result_free(part);
+    }
+    trl_cursor_close(conn, cursor);
+}
+trl_statement_free(query);
+```
+
+```
+washer
+nut
+bolt
+no row (SQLSTATE 02000)
+```
+
+A scrollable cursor is read-only, and stays open past its last row until
+it is closed or its transaction ends.
 
 ## Calling a procedure
 

@@ -64,7 +64,7 @@ static bool encode_every_request(fixture *f) {
     };
     trl_query_request query = {text_of("VALUES 1"), true, &attribute, 1U, true};
     trl_value values[2] = {{TRL_TAG_CHARACTER, {text_of("abc")}}, {TRL_TAG_NULL, {{NULL, 0U}}}};
-    trl_execute_request execute = {1U, values, 2U, 0U, false, &attribute, 1U, 2U};
+    trl_execute_request execute = {1U, values, 2U, 0U, false, &attribute, 1U, 2U, false};
     trl_lob_request append = {TRL_LOB_APPEND, 1U, 0U, 0U, false, 0U, text_of("data")};
     const trl_slice columns[] = {text_of("ID")};
     trl_copy_in_request copy = {text_of("T"), columns, 1U, false};

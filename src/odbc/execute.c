@@ -26,11 +26,13 @@
 #include <string.h>
 
 void trl_odbc_close_cursor(trl_odbc_stmt *stmt) {
+    trl_odbc_scroll_close(stmt);
     trl_result_free(stmt->result);
     stmt->result = NULL;
     stmt->rowset = 0U;
     stmt->rowset_rows = 0U;
     stmt->fetched = false;
+    stmt->positioned = 0U;
     stmt->got_column = 0U;
     free(stmt->got.owned);
     memset(&stmt->got, 0, sizeof stmt->got);
@@ -116,8 +118,10 @@ static char *escaped(trl_odbc_stmt *stmt, const char *sql) {
     return text;
 }
 
-/* Executes `statement` with the parameters bound, then gives up its result. */
-static SQLRETURN executed(trl_odbc_stmt *stmt, const trl_statement *statement, const char *sql) {
+/* Executes `statement` with the parameters bound, then gives up its
+   result; a query of a static cursor opens it on the server where it may,
+   `statement` freed as it closes if `owned`. */
+static SQLRETURN executed(trl_odbc_stmt *stmt, trl_statement *statement, const char *sql, bool owned) {
     trl_params *params = NULL;
     SQLRETURN bound = trl_odbc_params(stmt, statement, &params);
     if (bound != SQL_SUCCESS) {
@@ -127,6 +131,11 @@ static SQLRETURN executed(trl_odbc_stmt *stmt, const trl_statement *statement, c
     if (ready != SQL_SUCCESS) {
         trl_params_free(params);
         return ready;
+    }
+    if (trl_odbc_scroll_may(stmt) && trl_statement_column_count(statement) > 0U) {
+        SQLRETURN opened = trl_odbc_scroll_open(stmt, statement, params, owned);
+        trl_params_free(params);
+        return opened;
     }
     trl_result *result = NULL;
     trl_status ran = trl_execute(stmt->dbc->conn, statement, params, &result);
@@ -150,7 +159,7 @@ SQLRETURN trl_odbc_exec_direct(trl_odbc_stmt *stmt, const char *sql) {
     }
     trl_conn *conn = stmt->dbc->conn;
     SQLRETURN returned = SQL_SUCCESS;
-    if (stmt->apd->count == 0) {
+    if (stmt->apd->count == 0 && !trl_odbc_scroll_may(stmt)) {
         returned = trl_odbc_modes_applied(stmt);
         trl_result *result = NULL;
         trl_status ran = returned == SQL_SUCCESS ? trl_query(conn, text, &result) : TRL_OK;
@@ -158,9 +167,11 @@ SQLRETURN trl_odbc_exec_direct(trl_odbc_stmt *stmt, const char *sql) {
     } else {
         trl_statement *statement = NULL;
         trl_status prepared = trl_prepare(conn, text, &statement);
-        returned = prepared == TRL_OK ? executed(stmt, statement, text) : finished(stmt, prepared, NULL, text);
-        trl_deallocate_after_run(conn, statement);
-        trl_statement_free(statement);
+        returned = prepared == TRL_OK ? executed(stmt, statement, text, true) : finished(stmt, prepared, NULL, text);
+        if (stmt->scrolled != statement) {
+            trl_deallocate_after_run(conn, statement);
+            trl_statement_free(statement);
+        }
     }
     free(text);
     return returned;
@@ -232,7 +243,7 @@ TRL_ODBC_EXPORT SQLRETURN SQL_API SQLExecute(SQLHSTMT handle) {
         return trl_odbc_fail(&stmt->diag, "24000", "Invalid cursor state");
     }
     stmt->row_count = -1;
-    return executed(stmt, stmt->prepared, NULL);
+    return executed(stmt, stmt->prepared, NULL, false);
 }
 
 TRL_ODBC_EXPORT SQLRETURN SQL_API SQLNumParams(SQLHSTMT handle, SQLSMALLINT *count) {
