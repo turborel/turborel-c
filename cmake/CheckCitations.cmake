@@ -92,9 +92,9 @@ endfunction()
 
 # Each of this file's decisions `text` cites, as RULES.md D<n> (and its
 # list) or [DESIGN] D<n>, is one RULES.md has; Turborel's own RULES.md,
-# cited as Turborel's, is not this file.
+# cited as Turborel's or Turborel RULES.md, is not this file.
 function(trl_check_decisions file text)
-  string(REGEX REPLACE "[Tt]urborel's RULES\\.md D[0-9]+((, | and )D[0-9]+)*" "" text "${text}")
+  string(REGEX REPLACE "[Tt]urborel('s)? RULES\\.md D[0-9]+((, | and )D[0-9]+)*" "" text "${text}")
   string(REGEX MATCHALL "(RULES\\.md|<l>DESIGN<r>) D[0-9]+((, | and )D[0-9]+)*" cited "${text}")
   foreach(citation IN LISTS cited)
     string(REGEX MATCHALL "D[0-9]+" decisions "${citation}")

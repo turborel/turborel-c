@@ -17,9 +17,9 @@ whether a transaction is still active, and its diagnostics
 ([Errors](../client/30-errors.md)). A failure of SQLSTATE class 08, but
 08003, ends the connection, as does TBS01 or TBR04, of a server whose
 database serves nothing more, and one of class 28 and SQLCODE -919, a
-login refused or a user dropped mid-session, but 28T02, after which the
-server keeps the session and so does the driver (turborel#120,
-turborel#121); every call on a lost connection fails at once with the failure
+login refused or a session whose user was dropped; a statement's class
+28 has another SQLCODE and leaves the connection, as 28T02 and SET
+SESSION AUTHORIZATION's 28000 do (Turborel's RULES.md D3720); every call on a lost connection fails at once with the failure
 that lost it. Every other failure leaves the connection ready for the
 next statement, and none is run again by the driver on its own. A warning, of class 01, does not fail the call: it is
 the completion's SQLSTATE, a condition, or a notice
@@ -67,7 +67,7 @@ failure, and cites the rule `DESIGN`:
 | 26000 | -921 | a statement executed that is deallocated, or unknown to the session, as after a reset |
 | 28000 | -919 | a login or a ChangeUser refused, which ends the connection |
 | 28000 | -919 | a user dropped mid-session, whose session the server closes, which ends the connection |
-| 28T02 | -919 | a statement on a cluster node whose certificate binds it, or the node asked, to other ranges than the request's or CLUSTER.RANGES': given whole, the connection kept, never retried (turborel#120, turborel#121) |
+| 28T02 | -104 | a statement on a cluster node whose certificate binds it, or the node asked, to other ranges than the request's or CLUSTER.RANGES': given whole, the connection kept, never retried (Turborel's RULES.md D3720) |
 | 40002 | -913 | a commit that failed a deferred constraint, the transaction rolled back |
 | 40000, 40001 | | the transaction rolled back, a serialization failure 40001: no transaction is active after it, whatever the Error says, the connection kept, and the transaction never run again by the driver |
 | TB911 | | a conflict with another transaction: the statement undone, the transaction still active, the statement never run again by the driver |
@@ -97,7 +97,7 @@ failure, and cites the rule `DESIGN`:
 | 25 | invalid transaction state | |
 | 26 | invalid SQL statement name | |
 | 27 | triggered data change violation | |
-| 28 | invalid authorization specification | of SQLCODE -919, but 28T02 |
+| 28 | invalid authorization specification | of SQLCODE -919 |
 | 2B, 2E, 2F, 2H | dependent privilege descriptors still exist; invalid connection name; SQL routine exception, and 2FF of SQL/MM's parts; invalid collation name | |
 | 33 to 3F | invalid descriptor, cursor or condition names; cursor sensitivity, external routine and savepoint exceptions; ambiguous cursor name; invalid catalog or schema name | |
 | 40 | transaction rollback; no transaction active after it | |

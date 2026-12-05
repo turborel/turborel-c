@@ -479,7 +479,8 @@ static void a_session_signs_in_to_its_database_and_role(trl_test *test) {
 /**
  * Verifies: [PROTOCOL Errors and notices] a user dropped while signed in
  * is refused its next statement with SQLSTATE 28000, SQLCODE -919, and the
- * connection is lost, the server closing the session (turborel#121).
+ * connection is lost, the server closing the session (Turborel's RULES.md
+ * D3720).
  */
 static void a_dropped_user_loses_the_connection(trl_test *test) {
     trl_conn *owner = live_trusted(NULL);

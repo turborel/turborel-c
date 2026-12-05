@@ -91,7 +91,8 @@ static outcome answered(answer a_copy) {
  * call fails with the same failure, sending nothing.
  */
 static void a_server_gone_loses_the_connection(trl_test *test) {
-    /* A user dropped mid-session, 28000 of SQLCODE -919, as the server closes its session (turborel#121). */
+    /* A user dropped mid-session, 28000 of SQLCODE -919, as the server closes its session (Turborel's RULES.md
+       D3720). */
     static const answer gone[] = {{"TBS01", -917, true}, {"TBR04", -917, false}, {"28000", -919, false}};
     for (size_t i = 0U; i < sizeof gone / sizeof gone[0]; ++i) {
         outcome o = answered(gone[i]);
@@ -128,15 +129,15 @@ static void a_transactions_failure_leaves_it_as_told(trl_test *test) {
  * Verifies: [PROTOCOL Errors and notices] TB918, the server's resources
  * spent, is the statement's failure, never the library's own of memory;
  * TB910, TB912, TB914, TB915 and TB916 are given whole, never of class
- * 08; 28T02, of class 28 and SQLCODE -919, a statement's on a cluster
- * node, is known by its SQLSTATE, the one of its class that keeps the
- * connection (turborel#120, turborel#121): each keeps the connection,
- * and none is run again by the driver.
+ * 08; a statement's class 28, of an SQLCODE other than -919, 28T02 on a
+ * cluster node and SET SESSION AUTHORIZATION's 28000 of -104, leaves the
+ * connection (Turborel's RULES.md D3720): each keeps the connection, and
+ * none is run again by the driver.
  */
 static void the_servers_own_failures_are_given_whole(trl_test *test) {
     static const answer kept[] = {
         {"TB918", -918, false}, {"TB910", -910, false}, {"TB912", -912, false}, {"TB914", -914, false},
-        {"TB915", -915, false}, {"TB916", -916, false}, {"28T02", -919, false},
+        {"TB915", -915, false}, {"TB916", -916, false}, {"28T02", -104, false}, {"28000", -104, false},
     };
     for (size_t i = 0U; i < sizeof kept / sizeof kept[0]; ++i) {
         outcome o = answered(kept[i]);
