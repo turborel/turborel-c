@@ -68,9 +68,7 @@ static trl_result *moved(trl_conn *conn, trl_cursor cursor, trl_orientation orie
  * cursor scrollable, its first rows sent as any cursor's;
  * [PROTOCOL Fetch 'F'] tag 24 moves it by PRIOR, FIRST, LAST, ABSOLUTE J
  * and RELATIVE J, J negative from the last or back, the row moved to sent
- * first, and a Fetch without it moves NEXT; the transaction's end closes
- * it, a Fetch then failing (SQLSTATE 24000), and once closed it opens
- * again [CLIENT Prepared statements].
+ * first, and a Fetch without it moves NEXT [CLIENT Prepared statements].
  */
 static void each_orientation_moves_the_cursor(trl_test *test) {
     trl_conn *conn = live_trusted(NULL);
@@ -90,15 +88,45 @@ static void each_orientation_moves_the_cursor(trl_test *test) {
     TRL_CHECK(test, batch_is(moved(conn, cursor, TRL_FETCH_RELATIVE, 2, 1U), 3, 3, true));
     TRL_CHECK(test, trl_cursor_fetch(conn, cursor, 1U, &result) == TRL_OK && batch_is(result, 4, 4, true));
     TRL_CHECK(test, trl_cursor_close(conn, cursor) == TRL_OK);
-    TRL_CHECK(test,
-              trl_cursor_open_scrollable(conn, cursor, NULL, 1U, &result) == TRL_OK && batch_is(result, 1, 1, true));
-    TRL_CHECK(test, run(conn, "COMMIT"));
-    TRL_CHECK(test, trl_cursor_fetch(conn, cursor, 1U, &result) == TRL_FAILED &&
-                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "24000") == 0);
-    TRL_CHECK(test, trl_cursor_close(conn, cursor) == TRL_OK);
-    TRL_CHECK(test,
-              trl_cursor_open_scrollable(conn, cursor, NULL, 1U, &result) == TRL_OK && batch_is(result, 1, 1, true));
-    TRL_CHECK(test, trl_cursor_close(conn, cursor) == TRL_OK);
+    trl_statement_free(statement);
+    trl_conn_free(conn);
+}
+
+/* Opens `cursor`, scrollable if `scroll`, its first row read. */
+static bool opened(trl_conn *conn, trl_cursor cursor, bool scroll) {
+    trl_result *result = NULL;
+    trl_status status = scroll ? trl_cursor_open_scrollable(conn, cursor, NULL, 1U, &result)
+                               : trl_cursor_open(conn, cursor, NULL, 1U, &result);
+    return status == TRL_OK && batch_is(result, 1, 1, true);
+}
+
+/* Whether the last call failed with SQLSTATE 24000, the connection kept. */
+static bool not_open(trl_conn *conn) {
+    return strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "24000") == 0 && !trl_conn_is_lost(conn);
+}
+
+/**
+ * Verifies: [PROTOCOL Execute 'E'] a transaction's end, COMMIT or
+ * ROLLBACK, closes every cursor opened in it, scrollable or not: a Fetch
+ * of it then fails (SQLSTATE 24000), as does its Close, and an Execute of
+ * its statement opens it anew with no Close before it (Turborel's RULES.md
+ * D3680).
+ */
+static void a_transactions_end_closes_its_cursors(trl_test *test) {
+    trl_conn *conn = live_trusted(NULL);
+    trl_statement *statement = NULL;
+    TRL_CHECK(test, trl_prepare(conn, ROWS_QUERY, &statement) == TRL_OK);
+    trl_cursor cursor = {statement, 0U};
+    static const char *const ends[] = {"COMMIT", "ROLLBACK"};
+    for (size_t i = 0U; i < 4U; ++i) {
+        bool scroll = i % 2U == 0U;
+        trl_result *result = NULL;
+        TRL_CHECK(test, opened(conn, cursor, scroll) && run(conn, ends[i / 2U]));
+        TRL_CHECK(test, trl_cursor_fetch(conn, cursor, 1U, &result) == TRL_FAILED && not_open(conn));
+        TRL_CHECK(test, trl_cursor_close(conn, cursor) == TRL_FAILED && not_open(conn));
+        TRL_CHECK(test, opened(conn, cursor, scroll) && trl_cursor_close(conn, cursor) == TRL_OK);
+        TRL_CHECK(test, run(conn, "ROLLBACK"));
+    }
     trl_statement_free(statement);
     trl_conn_free(conn);
 }
@@ -174,6 +202,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(each_orientation_moves_the_cursor),
         TRL_TEST_CASE(a_move_off_either_end_finds_none),
         TRL_TEST_CASE(an_orientation_on_a_forward_cursor_fails),
+        TRL_TEST_CASE(a_transactions_end_closes_its_cursors),
     };
     int result = ready ? trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases)) : EXIT_FAILURE;
     server_stop(&live_server);

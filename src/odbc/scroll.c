@@ -63,13 +63,15 @@ SQLRETURN trl_odbc_scroll_open(trl_odbc_stmt *stmt, trl_statement *statement, co
     return trl_odbc_warned(&stmt->diag, stmt->dbc->conn);
 }
 
-void trl_odbc_scroll_close(trl_odbc_stmt *stmt) {
+/* Gives up the server's cursor, sending Close if `closing`: not of one
+   its transaction's end closed already. */
+static void given_up(trl_odbc_stmt *stmt, bool closing) {
     if (stmt->scrolled == NULL) {
         return;
     }
     trl_conn *conn = stmt->dbc->conn;
     bool open = conn != NULL && !trl_conn_is_lost(conn);
-    if (open) {
+    if (open && closing) {
         trl_cursor cursor = {stmt->scrolled, 0U};
         (void)trl_cursor_close(conn, cursor);
     }
@@ -83,11 +85,16 @@ void trl_odbc_scroll_close(trl_odbc_stmt *stmt) {
     stmt->scrolled_owned = false;
 }
 
+void trl_odbc_scroll_close(trl_odbc_stmt *stmt) {
+    given_up(stmt, true);
+}
+
 void trl_odbc_transaction_ended(trl_odbc_dbc *dbc) {
-    /* Every cursor closes, as SQL_CB_CLOSE says: one on the server is
-       closed there too, which keeps a cursor its transaction's end closed
-       until Close, so its statement opens it again. */
+    /* Every cursor closes, as SQL_CB_CLOSE says; one on the server was
+       closed there by the transaction's end, which closes every cursor
+       opened in it, so no Close is sent (Turborel's RULES.md D3680). */
     for (trl_odbc_stmt *stmt = dbc->statements; stmt != NULL; stmt = stmt->next) {
+        given_up(stmt, false);
         trl_odbc_close_cursor(stmt);
     }
 }

@@ -334,11 +334,10 @@ no rows [PROTOCOL Describe 'Y'].
 A cursor left open keeps its transaction. Under autocommit with
 `fetch-ends`, Execute and Fetch end the transaction as the cursor ends:
 the fetch of the last row commits, a failure rolls back, and Close
-commits [CLIENT What the server tells]. A cursor, forward or
-scrollable, left open as its transaction ends is closed, a Fetch failing
-with SQLSTATE 24000, but the server keeps its number until Close
-(turborel#119): its statement's Execute fails with 24000, the cursor
-open, until `trl_cursor_close` closes it, which succeeds.
+commits [CLIENT What the server tells]. A transaction's end, however it
+ends, closes every cursor opened in it, scrollable or not: a Fetch of it
+then fails with SQLSTATE 24000, as does `trl_cursor_close`, and its
+statement's Execute opens it anew [PROTOCOL Execute 'E'].
 
 ### ERRORS
 
@@ -403,9 +402,8 @@ any cursor. `trl_result_more` says whether the last move found a row. A
 move before the first row or after the last finds none and leaves the
 cursor there, open: the batch has no row and SQLSTATE 02000.
 
-A scrollable cursor whose transaction ended fails the next Fetch with
-SQLSTATE 24000; `trl_cursor_close` closes it then, and it opens again,
-as any cursor does.
+A scrollable cursor whose transaction ended is closed, as any cursor is:
+its Fetch fails with SQLSTATE 24000, and it opens again.
 
 ### ERRORS
 
