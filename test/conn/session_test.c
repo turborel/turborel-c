@@ -452,6 +452,44 @@ static void a_stream_that_bounds_itself(trl_test *test) {
     trl_mechanism_free(trust);
 }
 
+/* A server trusting the user, which answers every Query with a commit in doubt (08007). */
+static void in_doubt(script *s, uint8_t kind, trl_slice body) {
+    (void)body;
+    static const char *const granted[] = {TRL_CAPABILITY_PING};
+    if (kind == TRL_KIND_HELLO) {
+        script_ready(s, "ANN", granted, 1U);
+    } else if (kind == TRL_KIND_QUERY) {
+        script_error(s, -922, "08007", "the commit's outcome is unknown", NULL);
+    }
+}
+
+/**
+ * Verifies: [PROTOCOL Errors and notices] a COMMIT answered by SQLSTATE
+ * 08007 (SQLCODE -922), a commit in doubt, is given whole to the program,
+ * never sent again or replayed: one Query sent, the failure the server's,
+ * the connection lost by it, and the next call failing with it, sending
+ * nothing.
+ */
+static void a_commit_in_doubt_is_never_sent_again(trl_test *test) {
+    script s;
+    script_init(&s, in_doubt, NULL);
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, script_connect(&s, trust, NULL, &conn) == TRL_OK);
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_query(conn, "COMMIT", &result) == TRL_FAILED && result == NULL);
+    const trl_failure *failure = trl_conn_failure(conn);
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(failure), "08007") == 0 && trl_failure_sqlcode(failure) == -922 &&
+                        strcmp(trl_failure_message(failure), "the commit's outcome is unknown") == 0);
+    TRL_CHECK(test, trl_conn_is_lost(conn) && trl_query(conn, "COMMIT", &result) == TRL_FAILED &&
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08007") == 0);
+    TRL_CHECK(test, s.requests == 2U && s.kinds[0] == TRL_KIND_HELLO && s.kinds[1] == TRL_KIND_QUERY);
+    trl_conn_free(conn);
+    trl_mechanism_free(trust);
+    script_free(&s);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(ping_is_answered_by_pong),
@@ -461,6 +499,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_longer_reply_loses_the_connection),
         TRL_TEST_CASE(terminate_gives_a_failing_commit),
         TRL_TEST_CASE(a_close_rolls_back_before_terminate),
+        TRL_TEST_CASE(a_commit_in_doubt_is_never_sent_again),
         TRL_TEST_CASE(terminate_reads_past_a_notice_to_its_error),
         TRL_TEST_CASE(a_stream_that_bounds_itself),
     };
