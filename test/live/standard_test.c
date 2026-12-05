@@ -21,6 +21,8 @@
 #define SKIPPED 77
 #define PATH_BYTES 1024U
 #define URI_BYTES 256U
+/* The most characters, or octets, a string parameter holds. */
+#define PARAMETER_LONGEST 32767U
 
 /* The URI of the test's server, as ann, by trust. */
 static char uri[URI_BYTES];
@@ -202,6 +204,96 @@ static void a_statement_run_once_takes_typed_values(trl_test *test) {
     trl_conn_free(conn);
 }
 
+/* The text of `count` characters `x`, the caller's to free. */
+static char *long_text(size_t count) {
+    char *text = malloc(count + 1U);
+    if (text != NULL) {
+        memset(text, 'x', count);
+        text[count] = '\0';
+    }
+    return text;
+}
+
+/**
+ * Verifies: [CLIENT Prepared statements] a string parameter compared with
+ * a column is never cut to the column's length, so an over-long one
+ * matches nothing and warns nothing, one of 32767 characters, the
+ * longest, among them; one longer than the longest of its kind is refused
+ * (SQLSTATE 07006), the connection kept; an INSERT into a shorter column still cuts it, warning 01004.
+ */
+static void a_compared_parameter_is_never_cut(trl_test *test) {
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_OK);
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_query(conn, "CREATE TABLE CUTS (V VARCHAR(5))", &result) == TRL_OK);
+    trl_result_free(result);
+    const char *const over_long[] = {"abcdefgh"};
+    result = NULL;
+    TRL_CHECK(test, trl_query_params(conn, "INSERT INTO CUTS VALUES (?)", 1U, over_long, &result) == TRL_OK &&
+                        strcmp(trl_result_sqlstate(result), "01004") == 0);
+    trl_result_free(result);
+    result = NULL;
+    TRL_CHECK(test, trl_query_params(conn, "SELECT V FROM CUTS WHERE V = ?", 1U, over_long, &result) == TRL_OK &&
+                        trl_result_row_count(result) == 0U && strcmp(trl_result_sqlstate(result), "01004") != 0);
+    trl_result_free(result);
+    char *at_most = long_text(PARAMETER_LONGEST);
+    const char *const most[] = {at_most};
+    result = NULL;
+    TRL_CHECK(test, at_most != NULL &&
+                        trl_query_params(conn, "SELECT V FROM CUTS WHERE V = ?", 1U, most, &result) == TRL_OK &&
+                        trl_result_row_count(result) == 0U);
+    trl_result_free(result);
+    free(at_most);
+    char *longest = long_text(PARAMETER_LONGEST + 1U);
+    const char *const past[] = {longest};
+    result = NULL;
+    TRL_CHECK(test, longest != NULL &&
+                        trl_query_params(conn, "SELECT V FROM CUTS WHERE V = ?", 1U, past, &result) == TRL_FAILED &&
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "07006") == 0 && !trl_conn_is_lost(conn));
+    trl_result_free(result);
+    free(longest);
+    result = NULL;
+    TRL_CHECK(test, trl_query(conn, "ROLLBACK", &result) == TRL_OK);
+    trl_result_free(result);
+    trl_conn_free(conn);
+}
+
+/* Whether a VARBINARY of `count` octets compared with a column of VARBINARY(5) gives `ran`, of no row if it ran. */
+static bool octets_compared(trl_conn *conn, size_t count, trl_status ran) {
+    uint8_t *octets = calloc(count, 1U);
+    trl_params *params = NULL;
+    trl_result *result = NULL;
+    bool as_said = octets != NULL && trl_params_new(&params) == TRL_OK &&
+                   trl_params_add_bytes(params, octets, count) == TRL_OK &&
+                   trl_query_values(conn, "SELECT B FROM OCTETS WHERE B = ?", params, &result) == ran &&
+                   (ran != TRL_OK || trl_result_row_count(result) == 0U);
+    trl_result_free(result);
+    trl_params_free(params);
+    free(octets);
+    return as_said;
+}
+
+/**
+ * Verifies: [CLIENT Prepared statements] a binary string parameter
+ * compared with a column is never cut to its length either: one of
+ * 32767 octets, the longest, is taken and matches nothing; one of 32768
+ * is refused (SQLSTATE 07006), the connection kept.
+ */
+static void a_compared_binary_parameter_is_never_cut(trl_test *test) {
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_OK);
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_query(conn, "CREATE TABLE OCTETS (B VARBINARY(5))", &result) == TRL_OK);
+    trl_result_free(result);
+    TRL_CHECK(test, octets_compared(conn, PARAMETER_LONGEST, TRL_OK));
+    TRL_CHECK(test, octets_compared(conn, PARAMETER_LONGEST + 1U, TRL_FAILED) &&
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "07006") == 0 && !trl_conn_is_lost(conn));
+    result = NULL;
+    TRL_CHECK(test, trl_query(conn, "ROLLBACK", &result) == TRL_OK);
+    trl_result_free(result);
+    trl_conn_free(conn);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-standard"];
@@ -227,6 +319,8 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(parameters_go_as_text_and_values_come_as_text),
         TRL_TEST_CASE(a_statement_run_once_tells_its_completion),
         TRL_TEST_CASE(a_statement_run_once_takes_typed_values),
+        TRL_TEST_CASE(a_compared_parameter_is_never_cut),
+        TRL_TEST_CASE(a_compared_binary_parameter_is_never_cut),
     };
     int run_result = ready ? trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases)) : EXIT_FAILURE;
     server_stop(&live_server);
