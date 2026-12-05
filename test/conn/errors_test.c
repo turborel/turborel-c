@@ -144,11 +144,48 @@ static void the_servers_own_failures_are_given_whole(trl_test *test) {
     }
 }
 
+/* Answers Hello with Ready granting change-user and role, then each
+   ChangeUser with an Error of 0P000, a role not granted. */
+static void refusing_the_role(script *s, uint8_t kind, trl_slice body) {
+    (void)body;
+    static const char *const granted[] = {TRL_CAPABILITY_CHANGE_USER, TRL_CAPABILITY_ROLE};
+    if (kind == TRL_KIND_HELLO) {
+        script_ready(s, "ANN", granted, 2U);
+    } else if (kind == TRL_KIND_CHANGE_USER) {
+        script_error(s, -551, "0P000", "the role CLERK is not granted to BOB", NULL);
+    }
+}
+
+/**
+ * Verifies: [PROTOCOL ChangeUser 'U'] a ChangeUser refused fails the
+ * connection whatever its SQLSTATE: 0P000, a role not granted, given
+ * whole, the connection lost, and the next call sending nothing.
+ */
+static void a_change_user_refused_for_its_role_loses_the_connection(trl_test *test) {
+    script s;
+    script_init(&s, refusing_the_role, NULL);
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, script_connect(&s, trust, NULL, &conn) == TRL_OK);
+    TRL_CHECK(test, trl_conn_change_user_role(conn, "bob", trust, "clerk") == TRL_FAILED);
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "0P000") == 0 &&
+                        trl_failure_sqlcode(trl_conn_failure(conn)) == -551 && trl_conn_is_lost(conn));
+    size_t sent = s.requests;
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_query(conn, "VALUES 1", &result) == TRL_FAILED && s.requests == sent);
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "0P000") == 0);
+    trl_conn_free(conn);
+    trl_mechanism_free(trust);
+    script_free(&s);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(a_server_gone_loses_the_connection),
         TRL_TEST_CASE(a_transactions_failure_leaves_it_as_told),
         TRL_TEST_CASE(the_servers_own_failures_are_given_whole),
+        TRL_TEST_CASE(a_change_user_refused_for_its_role_loses_the_connection),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }
