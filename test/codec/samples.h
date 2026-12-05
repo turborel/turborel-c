@@ -2,7 +2,7 @@
  * @file samples.h
  * @brief What the sample frames' tests share (RULES.md R-TEST-7):
  * Turborel's `doc/client/05-protocol-frames.tsv`, copied at the commit
- * CONFORMANCE.md names, read line by line [PROTOCOL Sample frames]; and a
+ * cmake/CheckCitations.cmake names, read line by line [PROTOCOL Sample frames]; and a
  * reply written as text, each field it holds, to compare with what a
  * sample's meaning says.
  */

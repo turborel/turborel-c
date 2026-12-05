@@ -10,7 +10,10 @@
 # "Parameter modes" of 1afa44c2, and "Debug 'V'", "Debugged 'V'",
 # "Event 'W'" and "Debugging routines" of 5863fe65, "CopyColumns 'O'" of
 # 45cb0d7f, "A refusal before Hello" and "A refusal not to be retried" of
-# 3a07189e, and "The end of a connection" of 3bcad7bf.
+# 3a07189e, and "The end of a connection" of 3bcad7bf. The commit this
+# driver pins its copied headings to is 6ed0dbdf: each heading here is
+# one there, and its doc/client/05-protocol-frames.tsv is the tests'
+# test/codec/05-protocol-frames.tsv.
 set(TRL_PROTOCOL_HEADINGS
     "The Native Protocol" "Frames" "Compressed frames" "Values and fields" "Data types" "Values"
     "JSON values" "Composite fields" "The tail" "Opening a connection" "A refusal before Hello" "A refusal not to be retried" "Mechanisms" "Capabilities" "The end of a connection" "Requests" "Hello 'H'"

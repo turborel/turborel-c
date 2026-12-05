@@ -435,7 +435,7 @@ twice in The Native Protocol, under Requests and under Replies, so a
 citation of it says which it means.
 
 The checks tool keeps the headings of those three documents, copied at
-the Turborel commit CONFORMANCE.md names, and refuses a citation of a
+the Turborel commit `cmake/CheckCitations.cmake` names, and refuses a citation of a
 heading, decision or rule that is not there (R-TRACE-2). In C,
 a test cites by its doc comment, beginning `Verifies:`.
 

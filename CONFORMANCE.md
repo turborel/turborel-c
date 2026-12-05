@@ -11,12 +11,9 @@ protocol, `doc/client/05-protocol.md`; the client library,
 `doc/client/03-library.md`; and its settings, pipelines and pools,
 `doc/client/04-library-connections.md`. Each section here is one of
 theirs, and each row cites its heading as the tests cite it (RULES.md
-D6). The headings are those of Turborel's main at 045e42a9, with the
-later ones `cmake/CheckCitations.cmake` names, the last "CopyColumns 'O'"
-of 45cb0d7f; the sample frames the tests read,
-`test/codec/05-protocol-frames.tsv`, are its
-`doc/client/05-protocol-frames.tsv` at 6ed0dbdf. Last come the rows of
-this driver's standard API (RULES.md D2).
+D6). The headings are those of Turborel's main at the commit the driver
+pins its copied headings to. Last come
+the rows of this driver's standard API (RULES.md D2).
 
 **Done** means the driver's code for the row exists and is tested by
 tests that cite the row's section (RULES.md R-TRACE-4). **Not yet**
@@ -44,12 +41,11 @@ Contents: [Where the page and the code differ](#where-the-page-and-the-code-diff
 
 Where The Native Protocol and turborel-protocol's code differ, the code
 is right, and the rows follow it. At e4f08f77 the page left out three
-things the code does; it gives the first from 1c4187e4, and the other two
-from b40bd830:
+things the code does. All three are on the page now, and no gap is open:
 
 | Gap | The code | Rows |
 |---|---|---|
-| G1 | Resolved at 1c4187e4, whose Data types and Values tables list it: UUID is type tag 27, with no parameters, and value tag 27, whose body is bytes: a `u32` count of 16, then the 16 octets (Turborel's RULES.md D184, `protocol/src/fields.rs`) | P-TYPE-27, P-VAL-27 |
+| G1 | Resolved on the page at 1c4187e4 (its Data types and Values tables). UUID is type tag 27, with no parameters, and value tag 27, whose body is bytes: a `u32` count of 16, then the 16 octets (Turborel's RULES.md D184, `protocol/src/fields.rs`) | P-TYPE-27, P-VAL-27 |
 | G2 | Resolved on the page at b40bd830. Besides AUTHORIZATION, SCHEMA, READ_ONLY and SERVER_VERSION, the server tells SERVER_READ_ONLY (YES or NO, how a client tells a replica from a primary), CATALOG and OWNER (YES or NO) (`server/src/native/status.rs`) | P-STATUS-7 to P-STATUS-9 |
 | G3 | Resolved on the page at b40bd830 (its section JSON values). A JSON value, tag 25, carries the binary tree of Turborel's RULES.md D89 (`src/json/binary.rs`, `src/json/binary/write.rs`) | P-VAL-25, the P-JSON rows |
 
@@ -62,9 +58,9 @@ The same in every driver; the status of each row is in its table.
 | Part | Rows |
 |---|---|
 | The protocol | 314 |
-| The client library | 110 |
+| The client library | 111 |
 | Settings, pipelines and pools | 93 |
-| All but the standard API | 517 |
+| All but the standard API | 518 |
 
 ---
 
@@ -173,7 +169,7 @@ From `doc/client/05-protocol.md`, The Native Protocol.
 | P-VAL-22 | 22 multiset: a list of values, in no set order | `[PROTOCOL Values]` | done |
 | P-VAL-23 | 23 structured value: its most specific type's schema and name, then its attributes | `[PROTOCOL Values]` | done |
 | P-VAL-24 | 24 reference: bytes | `[PROTOCOL Values]` | done |
-| P-VAL-25 | 25 JSON: bytes, the binary tree of Turborel's RULES.md D89 (gap G3), read to the language's JSON value or text and written from one; its nodes are the P-JSON rows | `[PROTOCOL Values]` | done |
+| P-VAL-25 | 25 JSON: bytes, the binary tree of Turborel's RULES.md D89, read to the language's JSON value or text and written from one; its nodes are the P-JSON rows | `[PROTOCOL Values]` | done |
 | P-VAL-26 | 26 XML: its serialization as CONTENT, string | `[PROTOCOL Values]` | done |
 | P-VAL-27 | 27 UUID: bytes, a count of 16, then the 16 octets | `[PROTOCOL Values]` | done |
 | P-VAL-100 | A value's tag says how it is written, not its column's type: CHARACTER VARYING written with tag 1 | `[PROTOCOL Values]` | done |
@@ -585,9 +581,9 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-STATUS-4 | SCHEMA | `[PROTOCOL Status 'T']` | done |
 | P-STATUS-5 | READ_ONLY, YES or NO | `[PROTOCOL Status 'T']` | done |
 | P-STATUS-6 | SERVER_VERSION | `[PROTOCOL Status 'T']` | done |
-| P-STATUS-7 | SERVER_READ_ONLY, YES or NO (gap G2) | `[PROTOCOL Status 'T']` | done |
-| P-STATUS-8 | CATALOG, the catalog's name, an identifier of 1 to 128 characters, never empty (gap G2) | `[PROTOCOL Status 'T']` | done |
-| P-STATUS-9 | OWNER, YES or NO (gap G2) | `[PROTOCOL Status 'T']` | done |
+| P-STATUS-7 | SERVER_READ_ONLY, YES or NO | `[PROTOCOL Status 'T']` | done |
+| P-STATUS-8 | CATALOG, the catalog's name, an identifier of 1 to 128 characters, never empty | `[PROTOCOL Status 'T']` | done |
+| P-STATUS-9 | OWNER, YES or NO | `[PROTOCOL Status 'T']` | done |
 | P-STATUS-10 | Every setting a session may set for itself, SESSION.TIME_ZONE and TRANSACTION.ISOLATION among them | `[PROTOCOL Status 'T']` | done |
 | P-STATUS-11 | At login before Ready, and after Reset or ChangeUser before the reply that ends it, one of each name in the page's table, in its order, then the session's own settings; after a statement only what it changed, before its completion | `[PROTOCOL Status 'T']` | done |
 
@@ -687,8 +683,8 @@ From `doc/client/03-library.md`, The Client Library.
 | C-TIME-4 | A wait that runs out loses the connection (SQLSTATE 08006), saying the server did not answer in time | `[CLIENT Timeouts]` | done |
 | C-TIME-5 | A named pipe bounded only as it is opened | `[CLIENT Timeouts]` | done |
 | C-TIME-6 | Replies taken up to 16 MiB, or as many bytes as the program says; a longer one loses the connection | `[CLIENT Timeouts]` | done |
-| C-TIME-7 | A read, a write, a connect or a wait a signal interrupts made again, within what is left of its timeout, and no failure of the connection (turborel's RULES.md D1047) | `[CLIENT Timeouts]` | done |
 | C-TIME-7 | A stream of the program's own that bounds itself, opened within Timeouts, bounded as they say, its read timeout settable as a connection's | `[CLIENT Timeouts]` | done |
+| C-TIME-8 | A wait a signal interrupts (EINTR) made again with the time left of its limit, never the whole timeout again: "A read, a write, an accept or a connect a signal interrupts is made again, and is no failure of a connection" (Turborel's RULES.md D1047), and "A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began" (Turborel's RULES.md D1471) | `[CLIENT Timeouts]` | done |
 
 ### Running statements
 

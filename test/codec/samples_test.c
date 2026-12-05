@@ -22,7 +22,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The samples the file holds at the commit CONFORMANCE.md names, and how many of each side, and compressed. */
+/* The samples the file holds at the commit cmake/CheckCitations.cmake
+   names, and how many of each side, and compressed. */
 #define SAMPLES 176U
 #define CLIENT_SAMPLES 55U
 #define COMPRESSED_SAMPLES 2U

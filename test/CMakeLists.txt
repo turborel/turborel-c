@@ -40,7 +40,7 @@ trl_add_test(codec.compress codec/compress_test.c codec/fixture.c)
 trl_add_test(codec.sweep codec/sweep_test.c codec/fixture.c codec/corpus.c)
 trl_add_test(codec.limits codec/limits_test.c codec/fixture.c codec/corpus.c)
 # The sample frames, Turborel's doc/client/05-protocol-frames.tsv at the
-# commit CONFORMANCE.md names.
+# commit cmake/CheckCitations.cmake names.
 trl_add_test(codec.samples_decoded codec/samples_decoded_test.c codec/samples.c codec/samples_expected.c
              codec/render.c codec/render_debug.c codec/fixture.c)
 if(TRL_FAULTS)
