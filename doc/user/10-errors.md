@@ -94,8 +94,11 @@ hint: (none)
 
 ## Failures that end the connection
 
-A failure of SQLSTATE class 08, but 08003, ends the connection, as does
-one of class 28 as a connection is made: `trl_failure_ends_connection`
+A failure of SQLSTATE class 08, but 08003, ends the connection, as do
+TBS01 and TBR04, whose server's database serves nothing more, and one of
+class 28 and SQLCODE -919, a login refused or a user dropped
+mid-session, but 28T02, a statement's on a cluster node, which keeps it
+(turborel#120, turborel#121): `trl_failure_ends_connection`
 says so of a failure, and `trl_conn_is_lost` of the connection, whose
 every call after fails at once with the failure that lost it. A
 connection that cannot be read, that times out, or whose server sends a

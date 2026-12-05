@@ -53,6 +53,9 @@ typedef enum fake_mode {
     /** @brief As FAKE_READY, but its first Query is answered by 25000, SQLCODE -917, as a backup refuses a write, and
        it reads on. */
     FAKE_BACKUP,
+    /** @brief Reads Hello, refuses it as its database waits for room under STORAGE.MAX_BYTES (SQLSTATE 53100), and
+       closes. */
+    FAKE_FULL,
 } fake_mode;
 
 /** @brief A fake server. */

@@ -114,7 +114,8 @@ TRL_API const char *trl_failure_diagnostic(const trl_failure *failure, trl_diagn
 
 /**
  * @brief Whether it ends the connection: of SQLSTATE class 08 but 08003,
- * or of class 28 as a connection is made [PROTOCOL Error 'E'].
+ * TBS01 or TBR04, or of class 28 and SQLCODE -919, a login refused or a
+ * user dropped, but 28T02, which keeps it [PROTOCOL Error 'E'].
  *
  * @param failure The failure; null gives false.
  * @return Whether it does.

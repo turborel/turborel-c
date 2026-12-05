@@ -463,6 +463,38 @@ static void a_backups_refusal_keeps_its_host(trl_test *test) {
     TRL_CHECK(test, backup.first[1] == TRL_KIND_HELLO && other.first[0] == 0U);
 }
 
+/**
+ * Verifies: [CLIENT Several servers] a login refused with SQLSTATE 53100,
+ * its database waiting for room under STORAGE.MAX_BYTES, passes to the
+ * next host; with no other, it is given as the server told it, the
+ * server's own resources and not the driver's memory, and no round is
+ * made again for it within the connect timeout [PROTOCOL Opening a connection].
+ */
+static void a_login_waiting_for_room_tries_the_next_and_no_round_again(trl_test *test) {
+    fake full;
+    fake ready;
+    memset(&full, 0, sizeof full);
+    memset(&ready, 0, sizeof ready);
+    TRL_CHECK(test, fake_start(&full, FAKE_FULL, 3, NULL) && fake_start(&ready, FAKE_READY, 1, NULL));
+    char uri[PATH_BYTES * 2U];
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u,127.0.0.1:%u/?tls_mode=disable", (unsigned int)full.port,
+               (unsigned int)ready.port);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_OK && trl_conn_ping(conn) == TRL_OK);
+    TRL_CHECK(test, full.first[0] == TRL_KIND_HELLO && ready.first[0] == TRL_KIND_HELLO);
+    trl_conn_free(conn);
+    trl_format(uri, sizeof uri, "turborel://ann@127.0.0.1:%u/?tls_mode=disable&connect_timeout=5",
+               (unsigned int)full.port);
+    conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(uri, &conn) == TRL_FAILED && trl_conn_is_lost(conn));
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "53100") == 0 &&
+                        trl_failure_sqlcode(trl_conn_failure(conn)) == -918);
+    trl_conn_free(conn);
+    fake_stop(&full);
+    fake_stop(&ready);
+    TRL_CHECK(test, full.first[1] == TRL_KIND_HELLO && full.first[2] == 0U);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(tcp_connects_and_cancels),
@@ -478,6 +510,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_socket_alone_needs_no_authority),
         TRL_TEST_CASE(a_server_gone_is_passed_for_the_next),
         TRL_TEST_CASE(a_backups_refusal_keeps_its_host),
+        TRL_TEST_CASE(a_login_waiting_for_room_tries_the_next_and_no_round_again),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

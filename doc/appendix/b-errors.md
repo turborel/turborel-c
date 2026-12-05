@@ -16,8 +16,10 @@ its SQLCODE and SQLSTATE, its message, the rule it cites, its position,
 whether a transaction is still active, and its diagnostics
 ([Errors](../client/30-errors.md)). A failure of SQLSTATE class 08, but
 08003, ends the connection, as does TBS01 or TBR04, of a server whose
-database serves nothing more, and one of class 28 as a connection is
-made; every call on a lost connection fails at once with the failure
+database serves nothing more, and one of class 28 and SQLCODE -919, a
+login refused or a user dropped mid-session, but 28T02, after which the
+server keeps the session and so does the driver (turborel#120,
+turborel#121); every call on a lost connection fails at once with the failure
 that lost it. Every other failure leaves the connection ready for the
 next statement, and none is run again by the driver on its own. A warning, of class 01, does not fail the call: it is
 the completion's SQLSTATE, a condition, or a notice
@@ -58,11 +60,14 @@ failure, and cites the rule `DESIGN`:
 | 08007 | -922 | a commit in doubt: its outcome is unknown, so the COMMIT is never sent again nor the transaction replayed, and no other server tried; given whole, the connection lost, and the program decides |
 | 08T02 | -919 | a login refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; it passes once the database is open, and connecting by settings makes its round of the hosts again, as [Settings](../client/26-settings.md) says |
 | 08T01 | -919 | a login, or a session's next request, refused while the database is held REFUSED, its message the operator's; given whole, never retried, and no next server tried |
+| 53100 | -918 | a login refused while the database waits for room under its STORAGE.MAX_BYTES: the next server is tried, and no round of the hosts made again for it; a statement's 53100, its files past the limit, keeps the connection |
 | 25000, 25001, 25006 | | an invalid transaction state, given whole, the transaction active or not as the Error says |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |
 | 26000 | -921 | a statement executed that is deallocated, or unknown to the session, as after a reset |
 | 28000 | -919 | a login or a ChangeUser refused, which ends the connection |
+| 28000 | -919 | a user dropped mid-session, whose session the server closes, which ends the connection |
+| 28T02 | -919 | a statement on a cluster node whose certificate binds it, or the node asked, to other ranges than the request's or CLUSTER.RANGES': given whole, the connection kept, never retried (turborel#120, turborel#121) |
 | 40002 | -913 | a commit that failed a deferred constraint, the transaction rolled back |
 | 40000, 40001 | | the transaction rolled back, a serialization failure 40001: no transaction is active after it, whatever the Error says, the connection kept, and the transaction never run again by the driver |
 | TB911 | | a conflict with another transaction: the statement undone, the transaction still active, the statement never run again by the driver |
@@ -92,7 +97,7 @@ failure, and cites the rule `DESIGN`:
 | 25 | invalid transaction state | |
 | 26 | invalid SQL statement name | |
 | 27 | triggered data change violation | |
-| 28 | invalid authorization specification | as a connection is made |
+| 28 | invalid authorization specification | of SQLCODE -919, but 28T02 |
 | 2B, 2E, 2F, 2H | dependent privilege descriptors still exist; invalid connection name; SQL routine exception, and 2FF of SQL/MM's parts; invalid collation name | |
 | 33 to 3F | invalid descriptor, cursor or condition names; cursor sensitivity, external routine and savepoint exceptions; ambiguous cursor name; invalid catalog or schema name | |
 | 40 | transaction rollback; no transaction active after it | |

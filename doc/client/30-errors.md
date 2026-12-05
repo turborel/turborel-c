@@ -91,8 +91,9 @@ Diagnostics come with `diagnostics` granted; a severity is ERROR,
 FATAL, WARNING or NOTICE. A notice's message is as the server sent it.
 
 `trl_failure_ends_connection` says whether the failure ends the
-connection: SQLSTATE class 08 but 08003, or class 28 as a connection is
-made [PROTOCOL Error 'E']. `trl_failure_text` writes the failure as
+connection: SQLSTATE class 08 but 08003, TBS01 or TBR04, or class 28
+and SQLCODE -919, a login refused or a user dropped, but 28T02, which
+keeps it (turborel#120, turborel#121) [PROTOCOL Error 'E']. `trl_failure_text` writes the failure as
 turborel-client displays it, `SQLCODE -919 (SQLSTATE 08006): message
 [rule] (at character n)`, cut short to fit `out` and ended by a null,
 and gives the length of the whole.

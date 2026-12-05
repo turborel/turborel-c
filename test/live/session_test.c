@@ -476,6 +476,29 @@ static void a_session_signs_in_to_its_database_and_role(trl_test *test) {
     trl_conn_free(owner);
 }
 
+/**
+ * Verifies: [PROTOCOL Errors and notices] a user dropped while signed in
+ * is refused its next statement with SQLSTATE 28000, SQLCODE -919, and the
+ * connection is lost, the server closing the session (turborel#121).
+ */
+static void a_dropped_user_loses_the_connection(trl_test *test) {
+    trl_conn *owner = live_trusted(NULL);
+    TRL_CHECK(test, run(owner, "CREATE USER DAN PASSWORD 'dan secret'") && run(owner, "COMMIT"));
+    trl_conn *dan = live_trusted(NULL);
+    trl_mechanism *trust = NULL;
+    (void)trl_mechanism_trust(&trust);
+    TRL_CHECK(test, trl_conn_change_user(dan, "dan", trust) == TRL_OK);
+    trl_mechanism_free(trust);
+    TRL_CHECK(test, run(owner, "DROP USER DAN") && run(owner, "COMMIT"));
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_query(dan, "VALUES 1", &result) == TRL_FAILED);
+    const trl_failure *failure = trl_conn_failure(dan);
+    TRL_CHECK(test, trl_failure_sqlcode(failure) == -919 && strcmp(trl_failure_sqlstate(failure), "28000") == 0);
+    TRL_CHECK(test, trl_conn_is_lost(dan));
+    trl_conn_free(dan);
+    trl_conn_free(owner);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-session"];
@@ -492,12 +515,12 @@ int main(int argc, char **argv) {
     bool ready = owner != NULL && run(owner, "CREATE SCHEMA AUTHORIZATION ANN") && run(owner, "COMMIT");
     trl_conn_free(owner);
     static const trl_test_case cases[] = {
-        TRL_TEST_CASE(closing_rolls_back_what_is_open), TRL_TEST_CASE(a_session_signs_in_to_its_database_and_role),
-        TRL_TEST_CASE(a_completion_tells_its_counts),   TRL_TEST_CASE(conditions_and_notices),
-        TRL_TEST_CASE(a_cursor_ends_its_transaction),   TRL_TEST_CASE(reset_renews_the_session),
-        TRL_TEST_CASE(change_user_renews_as_another),   TRL_TEST_CASE(attributes_and_several_statements),
-        TRL_TEST_CASE(a_uuid_goes_both_ways),           TRL_TEST_CASE(an_xml_value_goes_both_ways),
-        TRL_TEST_CASE(a_locator_keeps_its_transaction),
+        TRL_TEST_CASE(closing_rolls_back_what_is_open),   TRL_TEST_CASE(a_session_signs_in_to_its_database_and_role),
+        TRL_TEST_CASE(a_completion_tells_its_counts),     TRL_TEST_CASE(conditions_and_notices),
+        TRL_TEST_CASE(a_cursor_ends_its_transaction),     TRL_TEST_CASE(reset_renews_the_session),
+        TRL_TEST_CASE(change_user_renews_as_another),     TRL_TEST_CASE(a_dropped_user_loses_the_connection),
+        TRL_TEST_CASE(attributes_and_several_statements), TRL_TEST_CASE(a_uuid_goes_both_ways),
+        TRL_TEST_CASE(an_xml_value_goes_both_ways),       TRL_TEST_CASE(a_locator_keeps_its_transaction),
     };
     int result = ready ? trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases)) : EXIT_FAILURE;
     server_stop(&live_server);

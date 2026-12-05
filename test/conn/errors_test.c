@@ -87,11 +87,12 @@ static outcome answered(answer a_copy) {
  * Verifies: [PROTOCOL Errors and notices] TBS01 (SQLCODE -917), a database
  * whose store's directory a newer opener took, and TBR04, a member removed
  * from its group, are given whole and lose the connection, the server as
- * gone: the statement is not sent again, and the next call fails with the
- * same failure, sending nothing.
+ * gone, as does class 28 of SQLCODE -919, a user dropped mid-session: the statement is not sent again, and the next
+ * call fails with the same failure, sending nothing.
  */
 static void a_server_gone_loses_the_connection(trl_test *test) {
-    static const answer gone[] = {{"TBS01", -917, true}, {"TBR04", -917, false}};
+    /* A user dropped mid-session, 28000 of SQLCODE -919, as the server closes its session (turborel#121). */
+    static const answer gone[] = {{"TBS01", -917, true}, {"TBR04", -917, false}, {"28000", -919, false}};
     for (size_t i = 0U; i < sizeof gone / sizeof gone[0]; ++i) {
         outcome o = answered(gone[i]);
         TRL_CHECK(test, o.whole && o.lost && !o.next_sent);
@@ -127,12 +128,15 @@ static void a_transactions_failure_leaves_it_as_told(trl_test *test) {
  * Verifies: [PROTOCOL Errors and notices] TB918, the server's resources
  * spent, is the statement's failure, never the library's own of memory;
  * TB910, TB912, TB914, TB915 and TB916 are given whole, never of class
- * 08: each keeps the connection, and none is run again by the driver.
+ * 08; 28T02, of class 28 and SQLCODE -919, a statement's on a cluster
+ * node, is known by its SQLSTATE, the one of its class that keeps the
+ * connection (turborel#120, turborel#121): each keeps the connection,
+ * and none is run again by the driver.
  */
 static void the_servers_own_failures_are_given_whole(trl_test *test) {
     static const answer kept[] = {
-        {"TB918", -918, false}, {"TB910", -910, false}, {"TB912", -912, false},
-        {"TB914", -914, false}, {"TB915", -915, false}, {"TB916", -916, false},
+        {"TB918", -918, false}, {"TB910", -910, false}, {"TB912", -912, false}, {"TB914", -914, false},
+        {"TB915", -915, false}, {"TB916", -916, false}, {"28T02", -919, false},
     };
     for (size_t i = 0U; i < sizeof kept / sizeof kept[0]; ++i) {
         outcome o = answered(kept[i]);

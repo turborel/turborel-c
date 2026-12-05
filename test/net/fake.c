@@ -236,12 +236,17 @@ static void end(peer *p) {
 /* Refuses a login: as a server whose database was opened again during it
    refuses it, SQLSTATE 08004, connect again; or, `held`, as one whose
    database its operator holds REFUSED, 08T01, not to be retried. */
-static void refuse(const peer *p, bool held) {
+static void refuse(const peer *p, fake_mode mode) {
     script s;
     script_init(&s, NULL, NULL);
-    script_error(&s, -919, held ? "08T01" : "08004",
-                 held ? "the database is closed for maintenance" : "the database was opened again: connect again",
-                 NULL);
+    if (mode == FAKE_FULL) {
+        script_error(&s, -918, "53100", "the database waits for room under STORAGE.MAX_BYTES", NULL);
+    } else {
+        bool held = mode == FAKE_HELD;
+        script_error(&s, -919, held ? "08T01" : "08004",
+                     held ? "the database is closed for maintenance" : "the database was opened again: connect again",
+                     NULL);
+    }
     put(p, s.to_client.data, s.to_client.length);
     script_free(&s);
 }
@@ -258,9 +263,9 @@ static void take(fake *f, int i, peer *p) {
         last_error(p, "08T02", "the database is opened again: connect again once it is open");
         return;
     }
-    if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD) {
+    if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD || f->mode == FAKE_FULL) {
         f->first[at] = read_frame(f, p);
-        refuse(p, f->mode == FAKE_HELD);
+        refuse(p, f->mode);
         return;
     }
     if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW ||

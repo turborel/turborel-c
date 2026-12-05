@@ -101,8 +101,10 @@ static void the_drivers_failures_cite_design(trl_test *test) {
     TRL_CHECK(test, !trl_failure_ends_connection(&failure));
     trl_failure_set(&failure, -919, "08003", "no connection");
     TRL_CHECK(test, !trl_failure_ends_connection(&failure));
-    trl_failure_set(&failure, -919, "28000", "refused");
+    trl_failure_set(&failure, -919, "28000", "the user was dropped");
     TRL_CHECK(test, trl_failure_ends_connection(&failure));
+    trl_failure_set(&failure, -919, "28T02", "not of the node's ranges");
+    TRL_CHECK(test, !trl_failure_ends_connection(&failure));
     trl_failure_set(&failure, -551, "28000", "not granted");
     TRL_CHECK(test, !trl_failure_ends_connection(&failure));
     trl_failure_no_memory(&failure);

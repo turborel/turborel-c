@@ -23,6 +23,8 @@
 /* The SQLSTATE of a connection that does not exist, the one of class 08
    that leaves a connection open [PROTOCOL Error 'E']. */
 #define TRL_SQLSTATE_NO_CONNECTION "08003"
+/* A statement on a cluster node of other ranges than it names, which keeps the session. */
+#define TRL_SQLSTATE_OTHER_RANGES "28T02"
 /* The characters of a SQLSTATE's class. */
 #define TRL_SQLSTATE_CLASS 2U
 /* The severities of the driver's own failures [PROTOCOL Errors and notices]. */
@@ -121,12 +123,17 @@ bool trl_failure_ends_connection(const trl_failure *failure) {
         return false;
     }
     bool another = strcmp(failure->sqlstate, TRL_SQLSTATE_NO_CONNECTION) == 0;
-    bool connecting = failure->sqlcode == TRL_SQLCODE_CONNECTION;
     /* TBS01 and TBR04: the server's database serves nothing more, so the
-       server is as gone [PROTOCOL Errors and notices]. */
+       server is as gone [PROTOCOL Errors and notices]. Each is known by
+       its SQLSTATE alone. Class 28 of SQLCODE -919 ends it, a login
+       refused or a user dropped mid-session, but 28T02, a cluster
+       node's ranges a statement meets, after which the server keeps the
+       session (turborel#120, turborel#121). */
     bool fenced = trl_failure_server_gone(failure);
-    return (strncmp(failure->sqlstate, "08", TRL_SQLSTATE_CLASS) == 0 && !another) || fenced ||
-           (connecting && strncmp(failure->sqlstate, "28", TRL_SQLSTATE_CLASS) == 0);
+    bool refused = failure->sqlcode == TRL_SQLCODE_CONNECTION &&
+                   strncmp(failure->sqlstate, "28", TRL_SQLSTATE_CLASS) == 0 &&
+                   strcmp(failure->sqlstate, TRL_SQLSTATE_OTHER_RANGES) != 0;
+    return (strncmp(failure->sqlstate, "08", TRL_SQLSTATE_CLASS) == 0 && !another) || fenced || refused;
 }
 
 void trl_failure_set(trl_failure *failure, int32_t sqlcode, const char *sqlstate, const char *message) {

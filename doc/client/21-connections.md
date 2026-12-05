@@ -330,7 +330,10 @@ server sent, and an Error there is the failure, not the end of the
 stream; a server of TLS alone refuses a client in the clear so, with
 08004. An Error that fails the connection, with requests pipelined
 behind it, fails each of them as it failed the connection. An Error of
-08T01 is never retried [PROTOCOL A refusal not to be retried]. A COMMIT answered
+08T01 is never retried [PROTOCOL A refusal not to be retried]. A login refused with 53100, its database waiting for room under
+its STORAGE.MAX_BYTES, is given as the server told it; connecting by
+settings passes to the next host and makes no round again for it
+([Settings](26-settings.md)). A COMMIT answered
 with 08007 is a commit in doubt, its outcome unknown: the driver never
 sends it again nor replays the transaction, and gives it whole to the
 program, which decides [PROTOCOL Errors and notices]. Ready is never compressed; once compression is

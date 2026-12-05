@@ -189,7 +189,10 @@ next tried. One that refuses as its database is held REFUSED (SQLSTATE
 08T01) ends the connecting at once, its refusal given as the server
 told it, and no server after it is tried [CLIENT Several servers]. One
 whose database serves nothing more (SQLSTATE TBS01 or TBR04) is left as
-one gone, and the next tried; a connection it answers so later is lost,
+one gone, and the next tried; one that refuses the login as its database
+waits for room under its STORAGE.MAX_BYTES (SQLSTATE 53100) is left and
+the next tried, and no round of the hosts is made again for it, as it
+lasts until an operator raises the limit or frees files; a connection it answers so later is lost,
 and a pool of the settings passes its host over ([Pools](28-pools.md)). A
 round of the hosts that kept none, one refusing as its database is
 opened again in place (SQLSTATE 08T02), as a replica's node starts, is
