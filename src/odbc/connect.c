@@ -63,6 +63,7 @@ static const named keys[] = {
     {TRL_SETTING_TLS_CERTIFICATE, TRL_SETTING_TLS_CERTIFICATE},
     {TRL_SETTING_TLS_KEY, TRL_SETTING_TLS_KEY},
     {TRL_SETTING_SERVER_NAME, TRL_SETTING_SERVER_NAME},
+    {TRL_SETTING_RANGE, TRL_SETTING_RANGE},
 };
 
 /* The setting `key` names, any case, or null if none. */
@@ -213,6 +214,7 @@ static trl_status laid(trl_odbc_dbc *dbc, asked *a, trl_options **out) {
         TRL_SETTING_TLS_CERTIFICATE,
         TRL_SETTING_TLS_KEY,
         TRL_SETTING_SERVER_NAME,
+        TRL_SETTING_RANGE,
     };
     for (size_t i = 0U; made == TRL_OK && i < sizeof order / sizeof order[0]; ++i) {
         const char *value = trl_options_get(a->given, order[i]);

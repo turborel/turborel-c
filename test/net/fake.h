@@ -56,6 +56,11 @@ typedef enum fake_mode {
     /** @brief Reads Hello, refuses it as its database waits for room under STORAGE.MAX_BYTES (SQLSTATE 53100), and
        closes. */
     FAKE_FULL,
+    /** @brief Reads Hello, refuses it as a node of a cluster not writing the range (08T03), its detail the fake's
+       `detail`, and closes. */
+    FAKE_SENDING,
+    /** @brief Reads Hello, refuses it as a range that keeps bounds the client did not ask for (08T04), and closes. */
+    FAKE_BOUNDS,
 } fake_mode;
 
 /** @brief A fake server. */
@@ -71,9 +76,9 @@ typedef struct fake {
     /** @brief How many connections it takes before it ends. */
     int connections;
     /** @brief The kinds of the first message of each, in order. */
-    uint8_t first[4];
+    uint8_t first[8];
     /** @brief The first Hello's body, as much as it holds. */
-    uint8_t hello[256];
+    uint8_t hello[1024];
     /** @brief Its bytes kept. */
     size_t hello_length;
     /** @brief The TLS library's server context, of a fake over TLS; else null. */
@@ -84,6 +89,8 @@ typedef struct fake {
     pthread_t thread;
     /** @brief Whether a FAKE_BACKUP refused its first Query yet. */
     bool refused;
+    /** @brief A FAKE_SENDING's detail, the address it sends the client on to; "" for none. */
+    char detail[64];
 } fake;
 
 /** @brief Starts a fake on TCP at an ephemeral port of 127.0.0.1, or at `path` if not null. */
@@ -94,6 +101,12 @@ bool fake_start(fake *f, fake_mode mode, int connections, const char *path);
  * server.key, of TLS 1.2 at most if `tls12`; built with the TLS library alone.
  */
 bool fake_start_tls(fake *f, fake_mode mode, int connections, const char *dir, bool tls12);
+
+/**
+ * @brief Starts a FAKE_SENDING fake on TCP, its refusal's detail `detail`,
+ * or its own address if `detail` is null.
+ */
+bool fake_start_sending(fake *f, int connections, const char *detail);
 
 /** @brief Waits for the fake's thread to end, and closes it. */
 void fake_stop(fake *f);

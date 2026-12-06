@@ -60,6 +60,8 @@ failure, and cites the rule `DESIGN`:
 | 08007 | -922 | a commit in doubt: its outcome is unknown, so the COMMIT is never sent again nor the transaction replayed, and no other server tried; given whole, the connection lost, and the program decides |
 | 08T02 | -919 | a login refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; it passes once the database is open, and connecting by settings makes its round of the hosts again, as [Settings](../client/26-settings.md) says |
 | 08T01 | -919 | a login, or a session's next request, refused while the database is held REFUSED, its message the operator's; given whole, never retried, and no next server tried |
+| 08T03 | -919 | a login sent on by a node of a cluster that does not write the range named, its detail the host and port of the node that does: connecting by settings tries that node at once, as far as three times in a row (Turborel's RULES.md D3610) |
+| 08T04 | -919 | a login refused by a range of a cluster that keeps bounds, `range` not asked for: given as the server told it, the next host tried, and no later round made of it |
 | 53100 | -918 | a login refused while the database waits for room under its STORAGE.MAX_BYTES: the next server is tried, and no round of the hosts made again for it; a statement's 53100, its files past the limit, keeps the connection |
 | 25000, 25001, 25006 | | an invalid transaction state, given whole, the transaction active or not as the Error says |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |

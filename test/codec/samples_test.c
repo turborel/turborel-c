@@ -58,6 +58,7 @@ static bool capability(const char *name) {
         TRL_CAPABILITY_DATABASE,
         TRL_CAPABILITY_ROLE,
         TRL_CAPABILITY_SCROLL,
+        TRL_CAPABILITY_RANGE,
     };
     for (size_t i = 0U; i < sizeof known / sizeof known[0]; ++i) {
         if (strcmp(known[i], name) == 0) {

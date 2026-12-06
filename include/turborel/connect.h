@@ -95,6 +95,9 @@ extern "C" {
 #define TRL_CAPABILITY_ROLE "role"
 /** @brief The capability of scrollable cursors: Execute's tail 23, Fetch's tail 24 *(extension)*. */
 #define TRL_CAPABILITY_SCROLL "scroll"
+/** @brief The capability of a cluster's ranges: Hello's attribute `range` names one, and the client reads a range's
+ * bounds *(extension)*. */
+#define TRL_CAPABILITY_RANGE "range"
 
 /** @brief Where a server is: TCP, a Unix socket or named pipe, or TLS. */
 typedef struct trl_target trl_target;

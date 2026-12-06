@@ -32,6 +32,7 @@ environment, the defaults. A variable set but empty gives nothing.
 | `tls_key_exchange` | | The key exchange groups offered, by commas, in order, of `X25519MLKEM768`, `SECP256R1MLKEM768`, `MLKEM768`, `MLKEM1024`, `X25519`, `SECP256R1` and `SECP384R1`; a group the TLS library lacks is left out | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | TURBOREL_DATABASE | The database, of those the server serves, an identifier *(extension)*; a URI's path names it too | none, the server's default |
 | `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE of it would, over the user's default role *(extension)* | none, the user's default role |
+| `range` | TURBOREL_RANGE | The range of a cluster the connection is for, a whole number from 1, sent as Hello's attribute `range`; a node that does not write it sends the connection on to the one that does *(extension)* | none |
 
 A client certificate and key may be held in memory instead of
 `tls_certificate` and `tls_key`, by `trl_settings_present_pem`. The

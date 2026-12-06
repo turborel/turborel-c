@@ -124,6 +124,7 @@ value that holds a `;` is set in braces, as in `PWD={a;b}`.
 | `application_name`, `connect_timeout` | the session's name, and how long connecting may take |
 | `service`, `service_file`, `passfile` | a service's settings, and the password file |
 | `target`, `load_balance` | several servers, and the order they are tried in |
+| `range` | the range of a cluster the connection is for, a whole number from 1, sent as the attribute `range` (Turborel's RULES.md D3619) |
 
 Any other key, such as `DATABASE` or a key of another driver, is passed
 over. A key in the connection string comes before the data source's,

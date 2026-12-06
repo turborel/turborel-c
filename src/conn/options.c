@@ -43,6 +43,7 @@ const char *const trl_capabilities_known[TRL_CAPABILITIES_KNOWN] = {
     TRL_CAPABILITY_DATABASE,
     TRL_CAPABILITY_ROLE,
     TRL_CAPABILITY_SCROLL,
+    TRL_CAPABILITY_RANGE,
 };
 
 /* Every capability but compression, in the protocol's table's order. */
@@ -71,6 +72,7 @@ static const char *const asked_by_default[] = {
     TRL_CAPABILITY_DATABASE,
     TRL_CAPABILITY_ROLE,
     TRL_CAPABILITY_SCROLL,
+    TRL_CAPABILITY_RANGE,
 };
 
 /* A copy of `text`, or null if memory cannot be had. */

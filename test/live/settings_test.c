@@ -392,6 +392,17 @@ static void a_certificate_in_memory_and_key_exchange(trl_test *test) {
     trl_settings_free(settings);
 }
 
+/**
+ * Verifies: [CLIENT Where settings come from] a connection asks for
+ * `range` whether or not it names one, and a server that is no node of a
+ * cluster serves it; one naming a range, `range=1`, it refuses with
+ * SQLSTATE 08004 (Turborel's RULES.md D3619).
+ */
+static void a_range_named_of_a_server_of_no_cluster_is_refused(trl_test *test) {
+    TRL_CHECK(test, connects(uri_of("127.0.0.1:17438", "tls_mode=disable")));
+    TRL_CHECK(test, fails_as(uri_of("127.0.0.1:17438", "tls_mode=disable&range=1"), "08004", ""));
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-settings"];
@@ -412,6 +423,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_certificate_and_a_socket),
         TRL_TEST_CASE(a_certificate_in_memory_and_key_exchange),
         TRL_TEST_CASE(prefer_falls_back_to_plain_tcp),
+        TRL_TEST_CASE(a_range_named_of_a_server_of_no_cluster_is_refused),
     };
     int result = trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
     server_stop(&live_server);

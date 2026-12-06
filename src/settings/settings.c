@@ -374,7 +374,7 @@ static bool settings_of(trl_settings *settings, const trl_layer *laid) {
     const char *hosts = laid->values[TRL_KEY_HOST] == NULL ? TRL_DEFAULT_HOST : laid->values[TRL_KEY_HOST];
     const char *ports = laid->values[TRL_KEY_PORT] == NULL ? "" : laid->values[TRL_KEY_PORT];
     if (!hosts_of(settings, hosts, ports) || !words_of(settings, laid) || !tls_words_of(settings, laid) ||
-        !application_bounded(settings, laid) ||
+        !application_bounded(settings, laid) || !trl_settings_range_of(settings, laid->values[TRL_KEY_RANGE]) ||
         !seconds_of(laid->values[TRL_KEY_CONNECT_TIMEOUT], &settings->connect_ms, &settings->failure)) {
         return false;
     }

@@ -189,11 +189,20 @@ next tried. One that refuses as its database is held REFUSED (SQLSTATE
 08T01) ends the connecting at once, its refusal given as the server
 told it, and no server after it is tried [CLIENT Several servers]. One
 whose database serves nothing more (SQLSTATE TBS01 or TBR04) is left as
-one gone, and the next tried; one that refuses the login as its database
-waits for room under its STORAGE.MAX_BYTES (SQLSTATE 53100) is left and
-the next tried, and no round of the hosts is made again for it, as it
-lasts until an operator raises the limit or frees files; a connection it answers so later is lost,
-and a pool of the settings passes its host over ([Pools](28-pools.md)). A
+one gone, and the next tried; a connection it answers so later is lost,
+and a pool of the settings passes its host over ([Pools](28-pools.md)).
+One that refuses the login as its database waits for room under its
+STORAGE.MAX_BYTES (SQLSTATE 53100), or as its range of a cluster keeps
+bounds the client did not ask for (SQLSTATE 08T04), is left and the next
+tried, and no later round is made of it.
+
+A node of a cluster that does not write the range the settings name
+refuses with SQLSTATE 08T03, its detail the host and port of the node
+that does, an IPv6 address in brackets; that node is tried at once, its
+certificate verified for the host the address names, as far as three
+times in a row before the next host. An 08T03 with no detail, no port
+or an empty host, or a fourth in a row, is a refusal as any other
+(Turborel's RULES.md D3610). A
 round of the hosts that kept none, one refusing as its database is
 opened again in place (SQLSTATE 08T02), as a replica's node starts, is
 deposed or takes over, is made again after a wait: each wait the longer
@@ -209,9 +218,13 @@ trusted. `trl_settings_present_pem` copies a chain and its key, PEM
 text, never written to a file, and a second call replaces them for the
 connections made after. A secret mechanism is refused over plain TCP
 before anything is sent. The connection asks for every capability but
-compression, gives `application_name` as the connection attribute
-`application`, and signs in to `database` with `role`, each as
-[Connections](21-connections.md) describes.
+compression, `range` among them, gives `application_name` as the
+connection attribute `application`, and `range`, a whole number from 1,
+as the attribute `range`, and signs in to `database` with `role`, each as
+[Connections](21-connections.md) describes. A `range` not a whole number
+from 1 is refused (SQLSTATE 08001) before any host is tried; a server
+that is no node of a cluster refuses a range named with SQLSTATE 08004
+(Turborel's RULES.md D3619).
 
 TLS is used as `tls_mode` says, `verify-full` unless a weaker mode is
 named, knowingly [CLIENT TLS by mode]: `disable` never;

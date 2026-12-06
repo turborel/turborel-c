@@ -35,8 +35,18 @@
 #define TRL_MULTIPLIER 6364136223846793005ULL
 #define TRL_INCREMENT 1442695040888963407ULL
 #define TRL_DRAW_SHIFT 33U
-/* The connection attribute a program's name is given as. */
+/* The connection attributes a program's name and its range are given as,
+   and room for a range's digits. */
 #define TRL_APPLICATION "application"
+#define TRL_RANGE "range"
+#define TRL_RANGE_BYTES 24U
+/* How many times in a row a refusal of 08T03 is followed to the node it
+   names (Turborel's RULES.md D3610). */
+#define TRL_SENDS 3U
+/* The SQLSTATEs of a refusal that no later round makes again: a range
+   that keeps bounds not asked for, and a database waiting for room. */
+#define TRL_SQLSTATE_BOUNDS_UNASKED "08T04"
+#define TRL_SQLSTATE_WAITING_ROOM "53100"
 /* The octets of an SQLSTATE's class. */
 #define TRL_CLASS_BYTES 2U
 /* The SQLSTATE of a refusal not to be retried [PROTOCOL A refusal not to be retried],
@@ -74,6 +84,7 @@ static uint64_t seed(void) {
 typedef struct tried {
     trl_buffer reasons;
     size_t count;
+    size_t last_at;
     trl_failure last;
     bool held;
     bool reopening;
@@ -81,6 +92,7 @@ typedef struct tried {
 
 /* Notes that the server at `at` was not kept, and why. */
 static void note(tried *t, const char *at, const trl_failure *failure) {
+    t->last_at = t->reasons.length;
     if (t->count > 0U) {
         trl_put_text(&t->reasons, "; ");
     }
@@ -128,107 +140,11 @@ static void none_kept(tried *t, trl_failure *out) {
 typedef struct attempt {
     const trl_settings *settings;
     const bool *passed;
+    bool *not_again;
     trl_conn_options *options;
     trl_tls *tls;
     tried tried;
 } attempt;
-
-/* The certificate checks of a TLS mode. */
-static trl_tls_checks checks_of(trl_tls_mode mode) {
-    if (mode == TRL_TLS_VERIFY_FULL) {
-        return TRL_CHECKS_FULL;
-    }
-    return mode == TRL_TLS_VERIFY_CA ? TRL_CHECKS_AUTHORITY : TRL_CHECKS_NONE;
-}
-
-/* Copies the TLS settings' failure, or memory not had of none made. */
-static bool tls_failed(const trl_tls *tls, trl_failure *failure) {
-    if (tls == NULL) {
-        trl_failure_no_memory(failure);
-    } else {
-        trl_failure_copy(failure, trl_tls_failure(tls));
-    }
-    return false;
-}
-
-/* Trusts the authorities the settings name, of a mode that checks the
-   server's certificate: one at least. */
-static bool trusted(const trl_settings *settings, trl_tls *tls, trl_failure *failure) {
-    const char *roots = settings->laid[TRL_KEY_TLS_ROOTS];
-    if (roots != NULL && trl_tls_trust_file(tls, roots) != TRL_OK) {
-        return tls_failed(tls, failure);
-    }
-    if (settings->system_roots && trl_tls_trust_platform(tls) != TRL_OK) {
-        return tls_failed(tls, failure);
-    }
-    if (roots == NULL && !settings->system_roots) {
-        char message[TRL_FAILURE_MESSAGE_BYTES];
-        trl_format(message, sizeof message,
-                   "no certificate authority is trusted, and tls_mode %s verifies the server's certificate: name "
-                   "the PEM file of the authority that signed it by tls_roots, or trust the platform's by "
-                   "tls_system_roots, or choose a weaker tls_mode knowingly, as require, which encrypts without "
-                   "verifying, or disable, which is plain TCP",
-                   settings->tls_mode == TRL_TLS_VERIFY_CA ? "verify-ca" : "verify-full");
-        trl_failure_broken(failure, message);
-        return false;
-    }
-    return true;
-}
-
-/* Presents the certificate the settings name, if any, with its key. */
-static bool presented(const trl_settings *settings, trl_tls *tls, trl_failure *failure) {
-    if (settings->chain_pem != NULL) {
-        return trl_tls_present_pem(tls, settings->chain_pem, settings->chain_length, settings->key_pem,
-                                   settings->key_length) == TRL_OK ||
-               tls_failed(tls, failure);
-    }
-    const char *chain = settings->laid[TRL_KEY_TLS_CERTIFICATE];
-    const char *key = settings->laid[TRL_KEY_TLS_KEY];
-    if (chain == NULL) {
-        return true;
-    }
-    if (key == NULL) {
-        trl_failure_broken(failure, "a client certificate is presented with its key, and none is named");
-        return false;
-    }
-    return trl_tls_present(tls, chain, key) == TRL_OK || tls_failed(tls, failure);
-}
-
-/* The TLS the settings' mode makes, if any, trusting and presenting what
-   they name; false, with why, if it cannot be made. */
-static bool tls_made(const trl_settings *settings, trl_tls **out, trl_failure *failure) {
-    *out = NULL;
-    /* A Unix socket or a named pipe uses no TLS, so settings of local
-       hosts alone make none, and need no authority trusted, whatever the
-       mode (turborel's RULES.md D3210). */
-    bool any_tcp = false;
-    for (size_t i = 0U; i < settings->host_count; ++i) {
-        any_tcp = any_tcp || !settings->hosts[i].local;
-    }
-    if (settings->tls_mode == TRL_TLS_DISABLE || !any_tcp) {
-        return true;
-    }
-#ifndef TRL_HAVE_TLS
-    if (settings->tls_mode == TRL_TLS_PREFER) {
-        return true;
-    }
-#endif
-    if (trl_tls_new(out) != TRL_OK) {
-        return tls_failed(*out, failure);
-    }
-    const char *version = settings->laid[TRL_KEY_TLS_LEAST_VERSION];
-    const char *groups = settings->laid[TRL_KEY_TLS_KEY_EXCHANGE];
-    if ((version != NULL && trl_tls_least_version(*out, version) != TRL_OK) ||
-        (groups != NULL && trl_tls_key_exchange(*out, groups) != TRL_OK)) {
-        return tls_failed(*out, failure);
-    }
-    bool verifies = settings->tls_mode == TRL_TLS_VERIFY_CA || settings->tls_mode == TRL_TLS_VERIFY_FULL;
-    if ((verifies && !trusted(settings, *out, failure)) || !presented(settings, *out, failure)) {
-        return false;
-    }
-    trl_tls_set_checks(*out, checks_of(settings->tls_mode));
-    return true;
-}
 
 /* The password of host `host`, whole however long, as turborel-client
    keeps it, into `*out`, the caller's to cleanse and free, and its length;
@@ -357,18 +273,25 @@ static trl_conn *attempted(attempt *a, size_t host, const char *at, const trl_ta
     return conn;
 }
 
-/* A connection to the address `address` of the host at `host`, as the
-   settings' TLS mode says. */
-static trl_conn *at_address(attempt *a, size_t host, const trl_address *address) {
-    const trl_host *h = &a->settings->hosts[host];
+/* A server by its name and port: a host of the settings, or a node a
+   refusal sends the connection on to. */
+typedef struct named {
+    const char *name;
+    uint16_t port;
+} named;
+
+/* A connection to the address `address` of `to`, of the host at `host`,
+   as the settings' TLS mode says, its certificate verified for `to`'s
+   name. */
+static trl_conn *at_address(attempt *a, size_t host, named to, const trl_address *address) {
     char at[TRL_FAILURE_MESSAGE_BYTES];
-    trl_format(at, sizeof at, "%s (%s)", h->name, address->shown);
+    trl_format(at, sizeof at, "%s (%s)", to.name, address->shown);
     const char *server_name = a->settings->laid[TRL_KEY_SERVER_NAME];
     trl_target *plain = NULL;
     trl_target *secured = NULL;
-    trl_status made = trl_target_tcp(address->host, h->port, &plain);
+    trl_status made = trl_target_tcp(address->host, to.port, &plain);
     if (made == TRL_OK && a->tls != NULL) {
-        made = trl_target_tls(address->host, h->port, server_name != NULL ? server_name : h->name, a->tls, &secured);
+        made = trl_target_tls(address->host, to.port, server_name != NULL ? server_name : to.name, a->tls, &secured);
     }
     trl_conn *conn = NULL;
     if (made == TRL_OK) {
@@ -385,6 +308,31 @@ static trl_conn *at_address(attempt *a, size_t host, const trl_address *address)
     }
     trl_target_free(plain);
     trl_target_free(secured);
+    return conn;
+}
+
+/* A connection to `to`, of the host at `host`: each address its name
+   resolves to in turn. */
+static trl_conn *at_named(attempt *a, size_t host, named to) {
+    trl_address *addresses = NULL;
+    size_t count = 0U;
+    trl_io_error error;
+    memset(&error, 0, sizeof error);
+    if (!trl_tcp_resolve(to.name, to.port, &addresses, &count, &error)) {
+        char at[TRL_FAILURE_MESSAGE_BYTES];
+        trl_format(at, sizeof at, "%s:%u", to.name, (unsigned int)to.port);
+        trl_failure why;
+        trl_failure_init(&why);
+        trl_io_failed(&why, "resolve the name", &error);
+        note(&a->tried, at, &why);
+        trl_failure_clear(&why);
+        return NULL;
+    }
+    trl_conn *conn = NULL;
+    for (size_t i = 0U; conn == NULL && !a->tried.held && i < count; ++i) {
+        conn = at_address(a, host, to, &addresses[i]);
+    }
+    free(addresses);
     return conn;
 }
 
@@ -407,26 +355,8 @@ static trl_conn *at_host(attempt *a, size_t host) {
         trl_target_free(local);
         return conn;
     }
-    trl_address *addresses = NULL;
-    size_t count = 0U;
-    trl_io_error error;
-    memset(&error, 0, sizeof error);
-    if (!trl_tcp_resolve(h->name, h->port, &addresses, &count, &error)) {
-        char at[TRL_FAILURE_MESSAGE_BYTES];
-        trl_format(at, sizeof at, "%s:%u", h->name, (unsigned int)h->port);
-        trl_failure why;
-        trl_failure_init(&why);
-        trl_io_failed(&why, "resolve the name", &error);
-        note(&a->tried, at, &why);
-        trl_failure_clear(&why);
-        return NULL;
-    }
-    trl_conn *conn = NULL;
-    for (size_t i = 0U; conn == NULL && !a->tried.held && i < count; ++i) {
-        conn = at_address(a, host, &addresses[i]);
-    }
-    free(addresses);
-    return conn;
+    named to = {h->name, h->port};
+    return at_named(a, host, to);
 }
 
 /* What a connection of the settings asks for as it opens: every
@@ -441,6 +371,13 @@ static trl_status options_of(const trl_settings *settings, trl_conn_options **ou
     }
     made = made == TRL_OK ? trl_conn_options_database(*out, settings->laid[TRL_KEY_DATABASE]) : made;
     made = made == TRL_OK ? trl_conn_options_role(*out, settings->laid[TRL_KEY_ROLE]) : made;
+    if (made == TRL_OK && settings->range != 0U) {
+        /* [EXTENSION] The range of a cluster, which a node that does not
+           write it sends on (Turborel's RULES.md D3610, D3619). */
+        char range[TRL_RANGE_BYTES];
+        trl_format(range, sizeof range, "%llu", (unsigned long long)settings->range);
+        made = trl_conn_options_attribute(*out, TRL_RANGE, range);
+    }
     return made == TRL_OK ? trl_conn_options_timeouts(*out, settings->connect_ms, 0U) : made;
 }
 
@@ -453,8 +390,49 @@ static void passed_over(attempt *a, size_t host) {
     trl_failure_clear(&gone);
 }
 
-/* Tries each host in the settings' order, passing over those passed; the
-   connection kept, or null. */
+/* A connection to the node each refusal of 08T03 names, the last as
+   `a->tried` holds it, followed at once as far as TRL_SENDS times in a
+   row, each of the host at `host`; null if none is kept. */
+static trl_conn *followed(attempt *a, size_t host) {
+    trl_conn *conn = NULL;
+    for (unsigned int hop = 0U; conn == NULL && !a->tried.held && hop < TRL_SENDS; ++hop) {
+        char name[TRL_FAILURE_MESSAGE_BYTES];
+        named to = {name, 0U};
+        if (!trl_sent_on(&a->tried.last, name, sizeof name, &to.port)) {
+            break;
+        }
+        /* The refusal that sent it on is the host's no more: the node it
+           names answers for it. */
+        a->tried.reasons.length = a->tried.last_at;
+        --a->tried.count;
+        conn = at_named(a, host, to);
+    }
+    return conn;
+}
+
+/* Whether a refusal is of a host no later round makes again: 08T04, a
+   range that keeps bounds, or 53100, a database waiting for room. */
+static bool not_made_again(const trl_failure *failure) {
+    const char *sqlstate = trl_failure_sqlstate(failure);
+    return strcmp(sqlstate, TRL_SQLSTATE_BOUNDS_UNASKED) == 0 || strcmp(sqlstate, TRL_SQLSTATE_WAITING_ROOM) == 0;
+}
+
+/* The connection of the host at `host`, followed where its refusal sends
+   it on; its refusal kept from a later round if not to be made again. */
+static trl_conn *of_host(attempt *a, size_t host) {
+    trl_conn *conn = at_host(a, host);
+    if (conn == NULL && !a->tried.held) {
+        conn = followed(a, host);
+    }
+    if (conn == NULL && not_made_again(&a->tried.last)) {
+        a->not_again[host] = true;
+    }
+    return conn;
+}
+
+/* Tries each host in the settings' order, passing over those passed and
+   those a round before refused not to be made again; the connection kept,
+   or null. */
 static trl_conn *each_host(attempt *a, size_t *order) {
     size_t count = a->settings->host_count;
     for (size_t i = 0U; i < count; ++i) {
@@ -469,7 +447,10 @@ static trl_conn *each_host(attempt *a, size_t *order) {
             passed_over(a, order[i]);
             continue;
         }
-        conn = at_host(a, order[i]);
+        if (a->not_again[order[i]]) {
+            continue;
+        }
+        conn = of_host(a, order[i]);
         if (conn != NULL) {
             conn->host = order[i];
         }
@@ -530,19 +511,22 @@ trl_status trl_settings_connect_passing(const trl_settings *settings, const bool
     a.passed = passed;
     trl_buffer_init(&a.tried.reasons);
     trl_failure_init(&a.tried.last);
-    size_t *order = trl_calloc(settings->host_count == 0U ? 1U : settings->host_count, sizeof *order);
+    size_t hosts = settings->host_count == 0U ? 1U : settings->host_count;
+    size_t *order = trl_calloc(hosts, sizeof *order);
+    a.not_again = trl_calloc(hosts, sizeof *a.not_again);
     trl_failure why;
     trl_failure_init(&why);
     trl_conn *conn = NULL;
-    if (order == NULL || options_of(settings, &a.options) != TRL_OK) {
+    if (order == NULL || a.not_again == NULL || options_of(settings, &a.options) != TRL_OK) {
         trl_failure_no_memory(&why);
-    } else if (tls_made(settings, &a.tls, &why)) {
+    } else if (trl_settings_tls_made(settings, &a.tls, &why)) {
         conn = rounds(&a, order);
         if (conn == NULL) {
             none_kept(&a.tried, &why);
         }
     }
     free(order);
+    free(a.not_again);
     trl_conn_options_free(a.options);
     trl_tls_free(a.tls);
     trl_buffer_free(&a.tried.reasons);

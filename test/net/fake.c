@@ -233,13 +233,39 @@ static void end(peer *p) {
     (void)close(p->fd);
 }
 
+/* The tail tag of a failure's detail [PROTOCOL Error 'E']. */
+#define DETAIL_TAG 8U
+
+/* Writes an 08T03 refusal whose detail, tag 8, is `detail`, or none if empty. */
+static void sent_on(script *s, const char *detail) {
+    trl_buffer body;
+    trl_buffer_init(&body);
+    trl_put_u32(&body, (uint32_t)-919);
+    script_put_string(&body, "08T03");
+    script_put_string(&body, "the range is written by another node");
+    trl_put_flag(&body, false);
+    trl_put_flag(&body, false);
+    trl_put_flag(&body, false);
+    if (detail[0] != '\0') {
+        trl_put_u8(&body, DETAIL_TAG);
+        script_put_string(&body, detail);
+    }
+    script_reply(s, TRL_KIND_ERROR, &body);
+    trl_buffer_free(&body);
+}
+
 /* Refuses a login: as a server whose database was opened again during it
    refuses it, SQLSTATE 08004, connect again; or, `held`, as one whose
    database its operator holds REFUSED, 08T01, not to be retried. */
-static void refuse(const peer *p, fake_mode mode) {
+static void refuse(const fake *f, const peer *p) {
+    fake_mode mode = f->mode;
     script s;
     script_init(&s, NULL, NULL);
-    if (mode == FAKE_FULL) {
+    if (mode == FAKE_SENDING) {
+        sent_on(&s, f->detail);
+    } else if (mode == FAKE_BOUNDS) {
+        script_error(&s, -919, "08T04", "the range keeps bounds the client did not ask for", NULL);
+    } else if (mode == FAKE_FULL) {
         script_error(&s, -918, "53100", "the database waits for room under STORAGE.MAX_BYTES", NULL);
     } else {
         bool held = mode == FAKE_HELD;
@@ -263,9 +289,10 @@ static void take(fake *f, int i, peer *p) {
         last_error(p, "08T02", "the database is opened again: connect again once it is open");
         return;
     }
-    if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD || f->mode == FAKE_FULL) {
+    if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD || f->mode == FAKE_FULL || f->mode == FAKE_SENDING ||
+        f->mode == FAKE_BOUNDS) {
         f->first[at] = read_frame(f, p);
-        refuse(p, f->mode);
+        refuse(f, p);
         return;
     }
     if (f->mode == FAKE_READY || f->mode == FAKE_READY_HOLDING || f->mode == FAKE_READY_SLOW ||
@@ -352,6 +379,22 @@ bool fake_start(fake *f, fake_mode mode, int connections, const char *path) {
     f->connections = connections;
     bool listening = path == NULL ? listen_tcp(f) : listen_local(f, path);
     return listening && pipe(f->stop) == 0 && pthread_create(&f->thread, NULL, serve, f) == 0;
+}
+
+bool fake_start_sending(fake *f, int connections, const char *detail) {
+    ignore_sigpipe();
+    memset(f, 0, sizeof *f);
+    f->mode = FAKE_SENDING;
+    f->connections = connections;
+    if (!listen_tcp(f)) {
+        return false;
+    }
+    if (detail != NULL) {
+        trl_format(f->detail, sizeof f->detail, "%s", detail);
+    } else {
+        trl_format(f->detail, sizeof f->detail, "127.0.0.1:%u", (unsigned int)f->port);
+    }
+    return pipe(f->stop) == 0 && pthread_create(&f->thread, NULL, serve, f) == 0;
 }
 
 /* Tells the fake's thread to stop waiting for a connection. */

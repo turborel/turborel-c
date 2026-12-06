@@ -218,6 +218,39 @@ static void an_application_name_is_bounded(trl_test *test) {
     trl_options_free(options);
 }
 
+/**
+ * Verifies: [CLIENT Where settings come from] `range` is a whole number
+ * from 1, white space about it passed over; 0, a negative number, a word
+ * or a number past 64 bits is refused (SQLSTATE 08001) before any host is
+ * tried; TURBOREL_RANGE gives it as TURBOREL_ROLE gives the role
+ * (Turborel's RULES.md D3619).
+ */
+static void a_range_is_a_whole_number_from_1(trl_test *test) {
+    static const char *const refused[] = {"0", "-1", "x", "", "18446744073709551616"};
+    trl_options *options = NULL;
+    (void)trl_options_new(&options);
+    (void)trl_options_set(options, TRL_SETTING_USER, "u");
+    environment none = {{NULL}, {NULL}, 0U};
+    for (size_t i = 0U; i < sizeof refused / sizeof refused[0]; ++i) {
+        (void)trl_options_set(options, TRL_SETTING_RANGE, refused[i]);
+        trl_settings *settings = laid(options, &none);
+        TRL_CHECK(test, unable(trl_settings_failure(settings), "not a range"));
+        trl_settings_free(settings);
+    }
+    (void)trl_options_set(options, TRL_SETTING_RANGE, " 18446744073709551615 ");
+    trl_settings *settings = laid(options, &none);
+    TRL_CHECK(test, settings != NULL && trl_failure_sqlcode(trl_settings_failure(settings)) == 0);
+    trl_settings_free(settings);
+    trl_options_free(options);
+    (void)trl_options_new(&options);
+    (void)trl_options_set(options, TRL_SETTING_USER, "u");
+    environment told = {{"TURBOREL_RANGE"}, {"7"}, 1U};
+    settings = laid(options, &told);
+    TRL_CHECK(test, settings != NULL && strcmp(trl_settings_get(settings, TRL_SETTING_RANGE), "7") == 0);
+    trl_settings_free(settings);
+    trl_options_free(options);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(edges_are_read_as_turborel_client_reads_them),
@@ -225,6 +258,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(files_are_read_as_turborel_client_reads_them),
         TRL_TEST_CASE(hosts_are_shuffled_by_their_seed),
         TRL_TEST_CASE(an_application_name_is_bounded),
+        TRL_TEST_CASE(a_range_is_a_whole_number_from_1),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

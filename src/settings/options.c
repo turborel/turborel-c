@@ -45,6 +45,7 @@ static const char *const names[TRL_SETTING_COUNT] = {
     TRL_SETTING_TLS_KEY_EXCHANGE,
     TRL_SETTING_DATABASE,
     TRL_SETTING_ROLE,
+    TRL_SETTING_RANGE,
 };
 
 /* The environment's variables, each the setting it gives. */
@@ -65,6 +66,7 @@ static const struct {
     {"TURBOREL_PASSFILE", TRL_KEY_PASSFILE},
     {"TURBOREL_DATABASE", TRL_KEY_DATABASE},
     {"TURBOREL_ROLE", TRL_KEY_ROLE},
+    {"TURBOREL_RANGE", TRL_KEY_RANGE},
 };
 
 /* The SQLSTATE of a client unable to connect. */

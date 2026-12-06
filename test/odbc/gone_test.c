@@ -1,8 +1,9 @@
 /**
  * @file gone_test.c
- * @brief The ODBC driver over a fake server whose database serves nothing
- * more: TBS01 and TBR04 given whole, the connection lost, nothing sent on
- * it again (RULES.md D2).
+ * @brief The ODBC driver over fake servers: one whose database serves
+ * nothing more, TBS01 and TBR04 given whole, the connection lost, nothing
+ * sent on it again; and a connection string naming a cluster's range
+ * (RULES.md D2).
  */
 #include "fake.h"
 #include "format.h"
@@ -75,9 +76,62 @@ static void a_server_gone_over_odbc(trl_test *test) {
     }
 }
 
+/* Whether SQLDriverConnect of `connection` succeeds, and its SQLSTATE
+   into `state` if not. */
+static bool driver_connected(const char *connection, char *state) {
+    SQLHENV env = SQL_NULL_HENV;
+    SQLHDBC dbc = SQL_NULL_HDBC;
+    (void)SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env);
+    (void)SQLSetEnvAttr(env, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC3, 0);
+    (void)SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc);
+    SQLCHAR text[TEXT_BYTES];
+    trl_format((char *)text, sizeof text, "%s", connection);
+    bool made = SQL_SUCCEEDED(SQLDriverConnect(dbc, NULL, text, SQL_NTS, NULL, 0, NULL, SQL_DRIVER_NOPROMPT));
+    if (!made) {
+        SQLCHAR got[STATE_BYTES] = {0};
+        SQLINTEGER native = 0;
+        SQLSMALLINT length = 0;
+        (void)SQLGetDiagRec(SQL_HANDLE_DBC, dbc, 1, got, &native, NULL, 0, &length);
+        trl_format(state, STATE_BYTES, "%s", (const char *)got);
+    }
+    (void)SQLDisconnect(dbc);
+    (void)SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+    (void)SQLFreeHandle(SQL_HANDLE_ENV, env);
+    return made;
+}
+
+/**
+ * Verifies: [CLIENT Where settings come from] a connection string's RANGE
+ * names the range of a cluster, sent as Hello's attribute `range`, and a
+ * range not a whole number from 1 is refused (SQLSTATE 08001), as the
+ * driver's settings take it (Turborel's RULES.md D3619).
+ */
+static void a_connection_string_names_a_range(trl_test *test) {
+    fake f;
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_READY, 1, NULL));
+    char connection[TEXT_BYTES];
+    char state[STATE_BYTES] = "";
+    trl_format(connection, sizeof connection, "SERVER=127.0.0.1;PORT=%u;UID=ann;TLS_MODE=disable;RANGE=4",
+               (unsigned int)f.port);
+    TRL_CHECK(test, driver_connected(connection, state));
+    fake_stop(&f);
+    static const char value[] = "\x05\x00\x00\x00range\x01\x00\x00\x00"
+                                "4";
+    bool sent = false;
+    for (size_t i = 0U; i + sizeof value - 1U <= f.hello_length && !sent; ++i) {
+        sent = memcmp(f.hello + i, value, sizeof value - 1U) == 0;
+    }
+    TRL_CHECK(test, sent);
+    trl_format(connection, sizeof connection, "SERVER=127.0.0.1;PORT=%u;UID=ann;TLS_MODE=disable;RANGE=0",
+               (unsigned int)f.port);
+    TRL_CHECK(test, !driver_connected(connection, state) && strcmp(state, "08001") == 0);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(a_server_gone_over_odbc),
+        TRL_TEST_CASE(a_connection_string_names_a_range),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }

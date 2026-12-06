@@ -72,6 +72,8 @@ extern "C" {
 #define TRL_SETTING_DATABASE "database"
 /** @brief See TRL_SETTING_HOST. */
 #define TRL_SETTING_ROLE "role"
+/** @brief See TRL_SETTING_HOST: the range of a cluster the connection is for, a whole number from 1 *(extension)*. */
+#define TRL_SETTING_RANGE "range"
 
 /** @brief The port of the native protocol, where a server listens unless told otherwise. */
 #define TRL_DEFAULT_PORT 7422

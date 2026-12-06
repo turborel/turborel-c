@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 /** @brief How many settings there are. */
-#define TRL_SETTING_COUNT 22U
+#define TRL_SETTING_COUNT 23U
 
 /** @brief Each setting's place among them, in the order of their names. */
 typedef enum trl_key {
@@ -42,6 +42,7 @@ typedef enum trl_key {
     TRL_KEY_TLS_KEY_EXCHANGE,
     TRL_KEY_DATABASE,
     TRL_KEY_ROLE,
+    TRL_KEY_RANGE,
 } trl_key;
 
 /** @brief A layer of settings: each one's text, or null. */
@@ -86,6 +87,8 @@ struct trl_settings {
     bool binding_named;
     /** @brief Milliseconds each step of connecting waits; 0 for no limit. */
     uint32_t connect_ms;
+    /** @brief The range of a cluster the connection is for, from 1; 0 for none. */
+    uint64_t range;
     /** @brief What a server must be. */
     trl_target_role target;
     /** @brief Whether the servers are tried in order. */
@@ -162,5 +165,28 @@ char *trl_at_home(const char *name);
 
 /** @brief `count` places put in an order drawn from `seed`, each order as likely for a seed drawn at random. */
 void trl_shuffle(size_t *order, size_t count, uint64_t seed);
+
+/**
+ * @brief Where a refusal sends the connection on to: of SQLSTATE 08T03, its
+ * detail `host:port`, an IPv6 address in brackets, into `name`, of `room`
+ * bytes, and `port`; false of any other refusal, or a detail with no port
+ * or an empty host (Turborel's RULES.md D3610).
+ */
+bool trl_sent_on(const trl_failure *failure, char *name, size_t room, uint16_t *port);
+
+/**
+ * @brief Takes the range `text` names into the settings, a whole number
+ * from 1 about which white space is passed over, none if null; false,
+ * the settings failed with SQLSTATE 08001, of any other text.
+ */
+bool trl_settings_range_of(trl_settings *settings, const char *text);
+
+/**
+ * @brief The TLS the settings' mode makes, into `*out`, null if none:
+ * trusting the authorities they name and presenting their certificate;
+ * false, with why, if it cannot be made. Settings of local hosts alone,
+ * naming no range, make none.
+ */
+bool trl_settings_tls_made(const trl_settings *settings, trl_tls **out, trl_failure *failure);
 
 #endif

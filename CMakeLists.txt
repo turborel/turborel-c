@@ -96,7 +96,9 @@ add_library(
   src/settings/connect.c
   src/settings/files.c
   src/settings/options.c
+  src/settings/range.c
   src/settings/settings.c
+  src/settings/tls_made.c
   src/data/values.c
   src/data/xml_lex.c
   src/data/xml_parse.c
