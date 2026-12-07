@@ -469,9 +469,10 @@ static uint64_t next_wait(uint64_t before, uint64_t took) {
 
 /* Rounds of the hosts in the settings' order, each as each_host() makes
    one: a round that kept none, one of its hosts refusing as its database
-   is opened again (08T02), is made again after a wait, each the longer of
-   twice the one before and the time the round took, while it ends within
-   the connect timeout from the first round's start, as turborel-client's
+   is opened again, or a replica's made anew awaits its group's state
+   (08T02), is made again after a wait, each the longer of twice the one
+   before and the time the round took, while it ends within the connect
+   timeout from the first round's start, as turborel-client's
    failover/again.rs does; with no connect timeout, none is made again
    [CLIENT Several servers]. */
 static trl_conn *rounds(attempt *a, size_t *order) {

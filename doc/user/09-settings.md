@@ -164,9 +164,11 @@ step within the connect timeout. One that cannot be reached, refuses
 the user, or is not of the role asked is passed for the next; with none
 kept, the failure names each address and why [CLIENT Several servers].
 A server whose database is opened again in place, as a replica's node
-starts or takes over, refuses for a moment with SQLSTATE 08T02; the
-round of the hosts is then made again, after waits that double, within
-the connect timeout.
+starts or takes over, refuses for a moment with SQLSTATE 08T02, as does
+a replica's server whose database was made anew, or whose log was lost,
+until its group's state is installed; the round of the hosts is then
+made again, after waits that double, within the connect timeout. A
+refusal of the user, SQLSTATE 28000, is never made again.
 `target` asks for a role: `read-write` keeps a server alone or its
 group's primary, `read-only` a replica. `trl_conn_role` gives the role a
 connection's session sees:

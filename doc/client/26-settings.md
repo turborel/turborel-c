@@ -205,7 +205,8 @@ or an empty host, or a fourth in a row, is a refusal as any other
 (Turborel's RULES.md D3610). A
 round of the hosts that kept none, one refusing as its database is
 opened again in place (SQLSTATE 08T02), as a replica's node starts, is
-deposed or takes over, is made again after a wait: each wait the longer
+deposed or takes over, or as a replica's database made anew, or whose
+log was lost, awaits its group's state, is made again after a wait: each wait the longer
 of twice the one before and the time the round took, a millisecond at
 least, while it ends within the connect timeout from the first round's
 start; with `connect_timeout=0` no round is made again, the refusal
