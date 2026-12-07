@@ -18,6 +18,7 @@
 #include "failure.h"
 #include "memory.h"
 #include "stmt/result.h"
+#include "stmt/statement.h"
 #include "stmt/stmt.h"
 #include "turborel/turborel.h"
 
@@ -26,73 +27,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
-struct trl_statement {
-    trl_arena arena;
-    uint32_t number;
-    const trl_parameter *parameters;
-    uint32_t parameter_count;
-    /* A result of its columns and no row, for their names and types. */
-    trl_result *columns;
-    /* Of a CALL whose Prepared told tail 20: its procedure, null-ended,
-       and each `?`, OUT ones too, in the order written. */
-    const char *procedure_schema;
-    const char *procedure_name;
-    const trl_marker *markers;
-    uint32_t marker_count;
-    /* The connection that prepared it, while trl_statement_free() is to
-       release it there, and its place in that connection's list. */
-    trl_conn *conn;
-    trl_statement *previous;
-    trl_statement *next;
-};
-
-/* Puts `statement` first in the list of `conn`'s statements to release. */
-static void listed(trl_conn *conn, trl_statement *statement) {
-    statement->conn = conn;
-    statement->next = conn->statements;
-    if (conn->statements != NULL) {
-        conn->statements->previous = statement;
-    }
-    conn->statements = statement;
-}
-
-/* Takes `statement` off its connection's list, if it is on one. */
-static void unlisted(trl_statement *statement) {
-    trl_conn *conn = statement->conn;
-    if (conn == NULL) {
-        return;
-    }
-    if (statement->previous != NULL) {
-        statement->previous->next = statement->next;
-    } else {
-        conn->statements = statement->next;
-    }
-    if (statement->next != NULL) {
-        statement->next->previous = statement->previous;
-    }
-    statement->conn = NULL;
-    statement->previous = NULL;
-    statement->next = NULL;
-}
-
-/* Takes the handle `statement`, of `conn`, off the list, as it is
-   deallocated or its session renewed: freeing it releases nothing. */
-static void let_go(trl_conn *conn, const trl_statement *statement) {
-    for (trl_statement *at = conn->statements; at != NULL; at = at->next) {
-        if (at == statement) {
-            unlisted(at);
-            return;
-        }
-    }
-}
-
-void trl_statements_let_go(trl_conn *conn) {
-    while (conn->statements != NULL) {
-        unlisted(conn->statements);
-    }
-    conn->released_count = 0U;
-}
 
 /* A copy of `text` in `arena`, null-ended; null if memory cannot be had. */
 static const char *text_kept(trl_arena *arena, trl_slice text) {
@@ -175,7 +109,7 @@ trl_status trl_prepare(trl_conn *conn, const char *sql, trl_statement **out) {
     if (!trl_conn_send(conn) || !read_prepared(conn, out)) {
         return TRL_FAILED;
     }
-    listed(conn, *out);
+    trl_statement_listed(conn, *out);
     return TRL_OK;
 }
 
@@ -314,6 +248,7 @@ static trl_status cursor_opened(trl_conn *conn, trl_cursor cursor, const trl_par
     if (!send_execute(conn, cursor, params, how)) {
         return TRL_FAILED;
     }
+    trl_statement_cursor_noted(conn, cursor, true);
     return read_result(conn, cursor.statement, true, out);
 }
 
@@ -365,6 +300,7 @@ trl_status trl_cursor_close(trl_conn *conn, trl_cursor cursor) {
         (void)trl_conn_codec_failed(conn, &error);
         return TRL_FAILED;
     }
+    trl_statement_cursor_noted(conn, cursor, false);
     return trl_conn_send(conn) && trl_conn_completion(conn) ? TRL_OK : TRL_FAILED;
 }
 
@@ -433,7 +369,7 @@ trl_status trl_deallocate(trl_conn *conn, const trl_statement *statement) {
     if (conn == NULL || statement == NULL) {
         return TRL_INVALID_ARGUMENT;
     }
-    let_go(conn, statement);
+    trl_statement_off_list(conn, statement);
     trl_codec_error error = {0, "", ""};
     if (!trl_encode_deallocate(&conn->out, statement->number, &error)) {
         (void)trl_conn_codec_failed(conn, &error);
@@ -570,10 +506,7 @@ void trl_statement_free(trl_statement *statement) {
     if (statement == NULL) {
         return;
     }
-    if (statement->conn != NULL && !trl_conn_is_lost(statement->conn)) {
-        (void)trl_conn_release(statement->conn, statement->number);
-    }
-    unlisted(statement);
+    trl_statement_let_go(statement);
     trl_result_free(statement->columns);
     trl_arena_free(&statement->arena);
     free(statement);

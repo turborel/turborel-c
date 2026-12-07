@@ -528,8 +528,9 @@ TRL_API trl_status trl_deallocate(trl_conn *conn, const trl_statement *statement
 
 /**
  * @brief Frees a statement's handle, and lets go of the statement: one
- * trl_prepare() made, not deallocated, is deallocated on the server before
- * the connection's next request, unless its session has ended since. A
+ * trl_prepare() made, not deallocated, has each cursor it opened closed
+ * and is deallocated on the server before the connection's next request,
+ * unless its session has ended since. A
  * handle trl_describe() gave is freed alone. The connection must not be
  * freed by another thread meanwhile.
  *

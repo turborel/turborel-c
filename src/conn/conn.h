@@ -59,6 +59,16 @@ typedef struct trl_setting {
     char *value;
 } trl_setting;
 
+/** @brief A request that lets go of a statement: a Close of one of its cursors, or its Deallocate. */
+typedef struct trl_release {
+    /** @brief The statement's number. */
+    uint32_t statement;
+    /** @brief The cursor's number, of a Close. */
+    uint32_t cursor;
+    /** @brief Whether it is a Close of the cursor; else the statement's Deallocate. */
+    bool close;
+} trl_release;
+
 /** @brief A connection. */
 struct trl_conn {
     /** @brief What it reads and writes through. */
@@ -134,8 +144,9 @@ struct trl_conn {
     uint32_t next_statement;
     /** @brief The handles of the statements it prepared that trl_statement_free() releases, the newest first. */
     trl_statement *statements;
-    /** @brief The numbers of the statements let go of, deallocated before its next request; its own. */
-    uint32_t *released;
+    /** @brief The requests that let go of statements, each a Close of a cursor or a Deallocate, sent before its next
+     * request; its own. */
+    trl_release *released;
     /** @brief How many. */
     size_t released_count;
     /** @brief How many it has room for. */
@@ -176,20 +187,21 @@ void trl_conn_failed(trl_conn *conn, const trl_failure *failure);
 bool trl_conn_send(trl_conn *conn);
 
 /**
- * @brief Notes that the statement `number` is let go of, to be deallocated
- * before the connection's next request; false if memory cannot be had,
- * the statement then left to the session's end.
+ * @brief Notes a request that lets go of a statement, a Close of one of its
+ * cursors or its Deallocate, to be sent before the connection's next
+ * request; false if memory cannot be had, the statement then left to the
+ * session's end.
  */
-bool trl_conn_release(trl_conn *conn, uint32_t number);
+bool trl_conn_release(trl_conn *conn, trl_release release);
 
 /**
- * @brief Appends a Deallocate of each statement let go of to `frames`,
+ * @brief Appends each request that lets go of a statement to `frames`,
  * ahead of the requests to send after them, unless a copy is under way;
  * how many, whose replies trl_conn_released_read() then reads.
  */
 size_t trl_conn_released_put(trl_conn *conn, trl_buffer *frames);
 
-/** @brief Reads the replies of the `count` Deallocates sent, whatever each says; false if the connection is lost. */
+/** @brief Reads the replies of the `count` requests sent, whatever each says; false if the connection is lost. */
 bool trl_conn_released_read(trl_conn *conn, size_t count);
 
 /**

@@ -24,6 +24,8 @@
 /* Requests made one after another on one connection, past the server's
    1024 statements three times over. */
 #define REQUESTS 3000U
+/* Statements freed with their cursors open, past the server's 1024. */
+#define OPEN_CURSORS 1100U
 /* The server's most statements of a connection, SERVER.MAX_STATEMENTS's default. */
 #define MAX_STATEMENTS 1024U
 
@@ -87,6 +89,34 @@ static void statements_let_go_of_are_released(trl_test *test) {
     trl_conn_free(conn);
 }
 
+/**
+ * Verifies: [CLIENT Prepared statements] 1100 statements on one
+ * connection, each freed with its cursor open, never reach the server's
+ * 1024 statements (TB918): each cursor is closed before its statement is
+ * deallocated [PROTOCOL Close 'C'] [PROTOCOL Deallocate 'D'].
+ */
+static void statements_freed_with_cursors_open_are_released(trl_test *test) {
+    trl_conn *conn = live_trusted(NULL);
+    bool every = true;
+    for (uint32_t i = 0U; every && i < OPEN_CURSORS; ++i) {
+        trl_statement *statement = NULL;
+        trl_result *result = NULL;
+        every = trl_prepare(conn, "VALUES 1, 2, 3", &statement) == TRL_OK;
+        trl_cursor cursor = {statement, 0U};
+        every = every && trl_cursor_open(conn, cursor, NULL, 1U, &result) == TRL_OK && trl_result_more(result);
+        trl_result_free(result);
+        trl_statement_free(statement);
+        if (!every) {
+            (void)fprintf(stderr, "statement %u: %s %s\n", (unsigned int)i,
+                          trl_failure_sqlstate(trl_conn_failure(conn)), trl_failure_message(trl_conn_failure(conn)));
+        }
+    }
+    trl_result *result = NULL;
+    TRL_CHECK(test, every && trl_query(conn, "ROLLBACK", &result) == TRL_OK);
+    trl_result_free(result);
+    trl_conn_free(conn);
+}
+
 int main(int argc, char **argv) {
     char cwd[PATH_BYTES];
     char dir[PATH_BYTES + sizeof "/live-release"];
@@ -101,6 +131,7 @@ int main(int argc, char **argv) {
     }
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(statements_let_go_of_are_released),
+        TRL_TEST_CASE(statements_freed_with_cursors_open_are_released),
     };
     int result = trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
     server_stop(&live_server);

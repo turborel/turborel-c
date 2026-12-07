@@ -112,6 +112,7 @@ add_library(
   src/net/tls_roots.c
   src/net/tls_settings.c
   src/net/transport.c
+  src/stmt/listed.c
   src/stmt/pipeline.c
   src/stmt/prepared.c
   src/stmt/query.c

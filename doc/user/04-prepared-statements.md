@@ -321,8 +321,8 @@ column of the row that carries an OUT or INOUT one's value back
 after fails with SQLSTATE 26000. A statement whose cursor is open is not
 deallocated, failing with SQLSTATE 24000, until the cursor is closed.
 `trl_statement_free` frees the program's handle and lets go of the
-statement: one not deallocated is deallocated before the connection's
-next request, so a program that prepares for each request on a
+statement: one not deallocated has its open cursors closed and is
+deallocated before the connection's next request, so a program that prepares for each request on a
 long-lived connection frees each statement when it is done with it and
 never meets the server's limit, 1024 statements a connection unless
 SERVER.MAX_STATEMENTS says otherwise (SQLSTATE TB918). The server

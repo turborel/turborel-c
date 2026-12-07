@@ -22,6 +22,10 @@
 typedef struct deallocated {
     uint32_t numbers[SCRIPT_REQUESTS];
     size_t count;
+    /* The statements of the Closes asked, and whether each came before
+       its statement's Deallocate. */
+    uint32_t closed[SCRIPT_REQUESTS];
+    size_t closes;
 } deallocated;
 
 /* A little-endian u32 at the start of `body`. */
@@ -45,6 +49,9 @@ static void serving(script *s, uint8_t kind, trl_slice body) {
         script_prepared(s, u32_of(body), 0U, 1U);
     } else if (kind == TRL_KIND_DESCRIBE) {
         script_prepared(s, 0U, 0U, 1U);
+    } else if (kind == TRL_KIND_CLOSE) {
+        d->closed[d->closes++] = u32_of(body);
+        script_complete(s, 0, "00000", false, false);
     } else if (kind == TRL_KIND_DEALLOCATE) {
         d->numbers[d->count++] = u32_of(body);
         script_complete(s, 0, "00000", false, false);
@@ -119,10 +126,47 @@ static void a_statement_of_a_session_ended_is_not_deallocated(trl_test *test) {
     script_free(&s);
 }
 
+/**
+ * Verifies: [CLIENT Prepared statements] a statement freed whose cursor is
+ * open has the cursor closed first, then is deallocated, so it never
+ * stays the session's; a cursor it closed itself is not closed again
+ * [PROTOCOL Close 'C'] [PROTOCOL Deallocate 'D'].
+ */
+static void a_statement_freed_has_its_cursor_closed_first(trl_test *test) {
+    script s;
+    deallocated d;
+    trl_conn *conn = connected(&s, &d);
+    trl_statement *open = NULL;
+    trl_statement *closed = NULL;
+    TRL_CHECK(test, trl_prepare(conn, "VALUES 1", &open) == TRL_OK && trl_prepare(conn, "VALUES 2", &closed) == TRL_OK);
+    trl_cursor cursor = {open, 0U};
+    trl_cursor done = {closed, 0U};
+    trl_result *result = NULL;
+    TRL_CHECK(test, trl_cursor_open(conn, cursor, NULL, 1U, &result) == TRL_OK);
+    trl_result_free(result);
+    TRL_CHECK(test, trl_cursor_open(conn, done, NULL, 1U, &result) == TRL_OK);
+    trl_result_free(result);
+    TRL_CHECK(test, trl_cursor_close(conn, done) == TRL_OK && d.closes == 1U);
+    trl_statement_free(open);
+    trl_statement_free(closed);
+    TRL_CHECK(test, queried(conn));
+    TRL_CHECK(test, d.closes == 2U && d.closed[1] == 0U && d.count == 2U && d.numbers[0] == 0U && d.numbers[1] == 1U);
+    size_t close_at = 0U;
+    size_t deallocate_at = 0U;
+    for (size_t i = 0U; i < s.requests; ++i) {
+        close_at = s.kinds[i] == TRL_KIND_CLOSE ? i : close_at;
+        deallocate_at = s.kinds[i] == TRL_KIND_DEALLOCATE && deallocate_at == 0U ? i : deallocate_at;
+    }
+    TRL_CHECK(test, close_at < deallocate_at);
+    trl_conn_free(conn);
+    script_free(&s);
+}
+
 int main(int argc, char **argv) {
     static const trl_test_case cases[] = {
         TRL_TEST_CASE(a_statement_freed_is_deallocated_before_the_next_request),
         TRL_TEST_CASE(a_statement_of_a_session_ended_is_not_deallocated),
+        TRL_TEST_CASE(a_statement_freed_has_its_cursor_closed_first),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }
