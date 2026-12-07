@@ -82,6 +82,7 @@ add_library(
   src/conn/control.c
   src/conn/frames.c
   src/conn/options.c
+  src/conn/released.c
   src/conn/role.c
   src/conn/session.c
   src/conn/target.c

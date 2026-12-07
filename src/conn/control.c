@@ -15,6 +15,7 @@
 #include "conn/conn.h"
 #include "failure.h"
 #include "memory.h"
+#include "stmt/stmt.h"
 #include "turborel/turborel.h"
 
 #include <stdbool.h>
@@ -55,6 +56,8 @@ trl_status trl_conn_reset(trl_conn *conn) {
         return TRL_FAILED;
     }
     if (trl_conn_send(conn) && trl_conn_completion(conn)) {
+        /* The session renewed has none of its statements. */
+        trl_statements_let_go(conn);
         return TRL_OK;
     }
     /* A named role granted no more refuses the Reset, and the server closes
@@ -82,6 +85,8 @@ static bool renewed(trl_conn *conn, const trl_reply *reply) {
     server[reply->as.ready.server.length] = '\0';
     free(conn->authorization);
     free(conn->server);
+    /* The session renewed has none of its statements. */
+    trl_statements_let_go(conn);
     conn->authorization = authorization;
     conn->server = server;
     if (reply->as.ready.key.length == sizeof conn->key) {

@@ -515,9 +515,9 @@ TRL_API trl_status trl_describe_cursor(trl_conn *conn, trl_cursor cursor, trl_re
 TRL_API trl_status trl_describe(trl_conn *conn, const trl_statement *statement, trl_statement **out);
 
 /**
- * @brief Deallocates a prepared statement in the session
+ * @brief Deallocates a prepared statement in the session at once
  * [PROTOCOL Deallocate 'D']; the handle is still freed by
- * trl_statement_free().
+ * trl_statement_free(), which then deallocates nothing more.
  *
  * @param conn The connection.
  * @param statement The statement.
@@ -527,8 +527,11 @@ TRL_API trl_status trl_describe(trl_conn *conn, const trl_statement *statement, 
 TRL_API trl_status trl_deallocate(trl_conn *conn, const trl_statement *statement);
 
 /**
- * @brief Frees a statement's handle; the session keeps it until
- * trl_deallocate() or the session's end.
+ * @brief Frees a statement's handle, and lets go of the statement: one
+ * trl_prepare() made, not deallocated, is deallocated on the server before
+ * the connection's next request, unless its session has ended since. A
+ * handle trl_describe() gave is freed alone. The connection must not be
+ * freed by another thread meanwhile.
  *
  * @param statement The statement; null does nothing.
  */

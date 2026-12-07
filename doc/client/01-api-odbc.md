@@ -182,7 +182,15 @@ freed (HY017).
 ### Running statements
 
 A statement runs directly, by SQLExecDirect, or is prepared once and run
-many times, by SQLPrepare and SQLExecute. Its parameters are `?` marks,
+many times, by SQLPrepare and SQLExecute. The statement prepared on the
+server is destroyed as the program lets go of it: by the next SQLPrepare
+or SQLExecDirect of its handle, by SQLFreeStmt with SQL_DROP or
+SQLFreeHandle, and with the connection by SQLDisconnect. One that
+SQLExecDirect prepares itself, of parameters or of a cursor kept on the
+server, is destroyed once run or once its cursor closes. So the server
+holds at most one statement of each statement handle, however many
+requests a long-lived connection makes, and never reaches its
+SERVER.MAX_STATEMENTS (SQLSTATE TB918) by them. Its parameters are `?` marks,
 bound by SQLBindParameter or set in the application's parameter
 descriptor, and each C type is sent as the value it holds. Parameters are
 one set at a time: an array of parameter sets, data given at execution,

@@ -40,7 +40,59 @@ struct trl_statement {
     const char *procedure_name;
     const trl_marker *markers;
     uint32_t marker_count;
+    /* The connection that prepared it, while trl_statement_free() is to
+       release it there, and its place in that connection's list. */
+    trl_conn *conn;
+    trl_statement *previous;
+    trl_statement *next;
 };
+
+/* Puts `statement` first in the list of `conn`'s statements to release. */
+static void listed(trl_conn *conn, trl_statement *statement) {
+    statement->conn = conn;
+    statement->next = conn->statements;
+    if (conn->statements != NULL) {
+        conn->statements->previous = statement;
+    }
+    conn->statements = statement;
+}
+
+/* Takes `statement` off its connection's list, if it is on one. */
+static void unlisted(trl_statement *statement) {
+    trl_conn *conn = statement->conn;
+    if (conn == NULL) {
+        return;
+    }
+    if (statement->previous != NULL) {
+        statement->previous->next = statement->next;
+    } else {
+        conn->statements = statement->next;
+    }
+    if (statement->next != NULL) {
+        statement->next->previous = statement->previous;
+    }
+    statement->conn = NULL;
+    statement->previous = NULL;
+    statement->next = NULL;
+}
+
+/* Takes the handle `statement`, of `conn`, off the list, as it is
+   deallocated or its session renewed: freeing it releases nothing. */
+static void let_go(trl_conn *conn, const trl_statement *statement) {
+    for (trl_statement *at = conn->statements; at != NULL; at = at->next) {
+        if (at == statement) {
+            unlisted(at);
+            return;
+        }
+    }
+}
+
+void trl_statements_let_go(trl_conn *conn) {
+    while (conn->statements != NULL) {
+        unlisted(conn->statements);
+    }
+    conn->released_count = 0U;
+}
 
 /* A copy of `text` in `arena`, null-ended; null if memory cannot be had. */
 static const char *text_kept(trl_arena *arena, trl_slice text) {
@@ -120,7 +172,11 @@ trl_status trl_prepare(trl_conn *conn, const char *sql, trl_statement **out) {
         (void)trl_conn_codec_failed(conn, &error);
         return TRL_FAILED;
     }
-    return trl_conn_send(conn) && read_prepared(conn, out) ? TRL_OK : TRL_FAILED;
+    if (!trl_conn_send(conn) || !read_prepared(conn, out)) {
+        return TRL_FAILED;
+    }
+    listed(conn, *out);
+    return TRL_OK;
 }
 
 bool trl_execute_encode(const trl_conn *conn, const trl_statement *statement, const trl_params *params, bool ends,
@@ -144,6 +200,7 @@ uint32_t trl_statements_prepared(const trl_conn *conn) {
 }
 
 void trl_statements_gone(trl_conn *conn) {
+    trl_statements_let_go(conn);
     conn->next_statement = 0U;
 }
 
@@ -376,6 +433,7 @@ trl_status trl_deallocate(trl_conn *conn, const trl_statement *statement) {
     if (conn == NULL || statement == NULL) {
         return TRL_INVALID_ARGUMENT;
     }
+    let_go(conn, statement);
     trl_codec_error error = {0, "", ""};
     if (!trl_encode_deallocate(&conn->out, statement->number, &error)) {
         (void)trl_conn_codec_failed(conn, &error);
@@ -512,6 +570,10 @@ void trl_statement_free(trl_statement *statement) {
     if (statement == NULL) {
         return;
     }
+    if (statement->conn != NULL && !trl_conn_is_lost(statement->conn)) {
+        (void)trl_conn_release(statement->conn, statement->number);
+    }
+    unlisted(statement);
     trl_result_free(statement->columns);
     trl_arena_free(&statement->arena);
     free(statement);

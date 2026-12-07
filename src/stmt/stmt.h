@@ -54,6 +54,10 @@ uint32_t trl_statement_number(const trl_statement *statement);
 /** @brief How many statements the connection has prepared in its session, each numbered from 0. */
 uint32_t trl_statements_prepared(const trl_conn *conn);
 
+/** @brief Takes every statement handle off the connection's list, and forgets those let go of: freeing one then
+ * releases nothing on the server, as its session's end or a reset released them. */
+void trl_statements_let_go(trl_conn *conn);
+
 /** @brief Notes that every statement the connection prepared is gone, as its session's reset destroys them. */
 void trl_statements_gone(trl_conn *conn);
 

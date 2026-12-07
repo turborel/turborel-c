@@ -132,6 +132,14 @@ struct trl_conn {
     uint32_t max_body;
     /** @brief The number the next statement prepared takes. */
     uint32_t next_statement;
+    /** @brief The handles of the statements it prepared that trl_statement_free() releases, the newest first. */
+    trl_statement *statements;
+    /** @brief The numbers of the statements let go of, deallocated before its next request; its own. */
+    uint32_t *released;
+    /** @brief How many. */
+    size_t released_count;
+    /** @brief How many it has room for. */
+    size_t released_room;
     /** @brief Whether it is lost. */
     bool lost;
     /** @brief Whether Ready gave a key. */
@@ -166,6 +174,23 @@ void trl_conn_failed(trl_conn *conn, const trl_failure *failure);
  * and empties it; a connection lost fails with what lost it.
  */
 bool trl_conn_send(trl_conn *conn);
+
+/**
+ * @brief Notes that the statement `number` is let go of, to be deallocated
+ * before the connection's next request; false if memory cannot be had,
+ * the statement then left to the session's end.
+ */
+bool trl_conn_release(trl_conn *conn, uint32_t number);
+
+/**
+ * @brief Appends a Deallocate of each statement let go of to `frames`,
+ * ahead of the requests to send after them, unless a copy is under way;
+ * how many, whose replies trl_conn_released_read() then reads.
+ */
+size_t trl_conn_released_put(trl_conn *conn, trl_buffer *frames);
+
+/** @brief Reads the replies of the `count` Deallocates sent, whatever each says; false if the connection is lost. */
+bool trl_conn_released_read(trl_conn *conn, size_t count);
 
 /**
  * @brief Receives the next reply but Notices and Statuses, which it keeps;

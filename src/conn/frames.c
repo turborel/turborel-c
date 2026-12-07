@@ -108,6 +108,26 @@ static bool unwritten(trl_conn *conn) {
     return false;
 }
 
+/* Puts a Deallocate of each statement let go of ahead of the requests to
+   send; how many. */
+static size_t released_first(trl_conn *conn) {
+    trl_buffer ahead;
+    trl_buffer_init(&ahead);
+    size_t count = trl_conn_released_put(conn, &ahead);
+    if (count > 0U) {
+        trl_put_raw(&ahead, conn->out.data, conn->out.length);
+        if (ahead.state != TRL_BUFFER_OK) {
+            trl_buffer_free(&ahead);
+            return 0U;
+        }
+        trl_buffer_free(&conn->out);
+        conn->out = ahead;
+        return count;
+    }
+    trl_buffer_free(&ahead);
+    return 0U;
+}
+
 bool trl_conn_send(trl_conn *conn) {
     if (conn->lost) {
         trl_failure_copy(&conn->failure, &conn->lost_by);
@@ -120,6 +140,7 @@ bool trl_conn_send(trl_conn *conn) {
         trl_buffer_free(&conn->out);
         return false;
     }
+    size_t released = released_first(conn);
     trl_slice frames = {conn->out.data, conn->out.length};
     if (conn->compressed) {
         trl_codec_error error = {0, "", ""};
@@ -136,7 +157,10 @@ bool trl_conn_send(trl_conn *conn) {
     bool sent = trl_transport_write_all(&conn->transport, frames.bytes, frames.length);
     trl_buffer_free(&conn->out);
     trl_buffer_free(&conn->compressed_out);
-    return sent || unwritten(conn);
+    if (sent) {
+        return trl_conn_released_read(conn, released);
+    }
+    return unwritten(conn);
 }
 
 /* Reads more bytes into the input; 0 at the stream's end. */

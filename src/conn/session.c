@@ -19,6 +19,7 @@
 #include "failure.h"
 #include "format.h"
 #include "net/transport.h"
+#include "stmt/stmt.h"
 #include "turborel/turborel.h"
 
 #include <stdbool.h>
@@ -346,6 +347,8 @@ void trl_conn_free(trl_conn *conn) {
     trl_failure_clear(&conn->failure);
     trl_failure_clear(&conn->lost_by);
     trl_conn_free_told(conn);
+    trl_statements_let_go(conn);
+    free(conn->released);
     trl_cleanse(conn->key, sizeof conn->key);
     free(conn);
 }

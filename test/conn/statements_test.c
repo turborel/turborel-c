@@ -326,7 +326,8 @@ static void declared_types_are_given(trl_test *test) {
     TRL_CHECK(test, strcmp(trl_statement_column_type_written(statement, 1U), "S.MONEY") == 0);
     TRL_CHECK(test, trl_statement_column_type_name(statement, 2U) == NULL);
     TRL_CHECK(test, trl_statement_column_type_written(NULL, 0U) == NULL);
-    trl_statement_free(statement);
+    /* Freed with the connection, so no Deallocate goes before the query. */
+    trl_statement *declared = statement;
     plan.plan = PLAN_DECLARED_ROWS;
     trl_result *result = NULL;
     TRL_CHECK(test, trl_query(conn, "SELECT", &result) == TRL_OK);
@@ -339,8 +340,9 @@ static void declared_types_are_given(trl_test *test) {
     TRL_CHECK(test, trl_prepare(conn, "S", &statement) == TRL_OK);
     TRL_CHECK(test, trl_statement_column_type_name(statement, 0U) == NULL);
     TRL_CHECK(test, strcmp(trl_statement_column_type_written(statement, 0U), "CHARACTER VARYING(20)") == 0);
-    trl_statement_free(statement);
     trl_conn_free(conn);
+    trl_statement_free(statement);
+    trl_statement_free(declared);
     script_free(&s);
 }
 

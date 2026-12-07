@@ -181,8 +181,23 @@ valid across transactions, until it is deallocated or the session reset.
 `trl_describe` sends Describe of the statement, answered by Prepared,
 and gives a new statement of the same number [PROTOCOL Describe 'Y'];
 it needs `describe`. `trl_deallocate` sends Deallocate
-[PROTOCOL Deallocate 'D']. `trl_statement_free` frees the handle alone,
-sending nothing.
+[PROTOCOL Deallocate 'D'] at once. `trl_statement_free` frees the
+handle and lets go of the statement: one `trl_prepare` made and not
+deallocated is deallocated before the connection's next request, its
+Deallocate written ahead of that request and its reply read before the
+request's, whatever it says. A handle `trl_describe` gave is freed alone.
+
+So a statement's place on the server is released as the program lets go
+of it, or with its session: as the connection closes, or as a reset or a
+ChangeUser renews the session, after which freeing its handle sends
+nothing. A server keeps at most SERVER.MAX_STATEMENTS of a connection's
+statements, 1024 unless set, and refuses the next Prepare with SQLSTATE
+TB918, which a program preparing for each request on a long-lived
+connection never meets as long as it frees each statement it is done
+with. One whose cursor is open is not deallocated (SQLSTATE 24000), and
+is the session's until its end. The statements the library prepares
+itself, for `trl_query_params`, `trl_query_values` and an import, it
+deallocates itself, as a pool's reset releases a connection's.
 
 ### ERRORS
 
