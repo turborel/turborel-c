@@ -1,16 +1,20 @@
 # Each new version of an action CI runs, and of the pinned clang-format
 # and clang-tidy (RULES.md D4), proposed as a pull request of its own
-# (R-DEP-3). C has no package manager here: OpenSSL, AWS-LC and zlib are
-# the platform's or the builder's (D12).
+# (R-DEP-3) once it is 14 days old (R-DEP-4). C has no package manager
+# here: OpenSSL, AWS-LC and zlib are the platform's or the builder's (D12).
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     labels: ["dependencies", "area/ci"]
   - package-ecosystem: pip
     directory: /.github
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     labels: ["dependencies", "area/build"]
