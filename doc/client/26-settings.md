@@ -192,9 +192,16 @@ whose database serves nothing more (SQLSTATE TBS01 or TBR04) is left as
 one gone, and the next tried; a connection it answers so later is lost,
 and a pool of the settings passes its host over ([Pools](28-pools.md)).
 One that refuses the login as its database waits for room under its
-STORAGE.MAX_BYTES (SQLSTATE 53100), or as its range of a cluster keeps
-bounds the client did not ask for (SQLSTATE 08T04), is left and the next
-tried, and no later round is made of it.
+STORAGE.MAX_BYTES (SQLSTATE 53100) is left and the next tried, and no
+later round is made of it. A node of a cluster that serves several
+ranges and has no default range refuses a connection naming no range and
+no database with SQLSTATE 08T05, its message naming the ranges it
+serves, a refusal as any other: the next host is tried, and of the last
+it is given as the server told it. On a compute node or a follower a
+connection's database is the node's default range unless it names
+another: each range is a database named RANGE_n, as
+`turborel://app@follower1:7422/RANGE_1` names range 1
+(Turborel's RULES.md D3619).
 
 A node of a cluster that does not write the range the settings name
 refuses with SQLSTATE 08T03, its detail the host and port of the node

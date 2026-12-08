@@ -59,8 +59,9 @@ typedef enum fake_mode {
     /** @brief Reads Hello, refuses it as a node of a cluster not writing the range (08T03), its detail the fake's
        `detail`, and closes. */
     FAKE_SENDING,
-    /** @brief Reads Hello, refuses it as a range that keeps bounds the client did not ask for (08T04), and closes. */
-    FAKE_BOUNDS,
+    /** @brief Reads Hello, refuses it as a node of several ranges and no default range, the connection naming none
+       (08T05), and closes. */
+    FAKE_UNNAMED,
 } fake_mode;
 
 /** @brief A fake server. */

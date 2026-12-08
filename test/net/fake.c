@@ -263,8 +263,8 @@ static void refuse(const fake *f, const peer *p) {
     script_init(&s, NULL, NULL);
     if (mode == FAKE_SENDING) {
         sent_on(&s, f->detail);
-    } else if (mode == FAKE_BOUNDS) {
-        script_error(&s, -919, "08T04", "the range keeps bounds the client did not ask for", NULL);
+    } else if (mode == FAKE_UNNAMED) {
+        script_error(&s, -919, "08T05", "the node serves the ranges 1 and 2: name one, or a database", NULL);
     } else if (mode == FAKE_FULL) {
         script_error(&s, -918, "53100", "the database waits for room under STORAGE.MAX_BYTES", NULL);
     } else {
@@ -290,7 +290,7 @@ static void take(fake *f, int i, peer *p) {
         return;
     }
     if (f->mode == FAKE_REFUSING || f->mode == FAKE_HELD || f->mode == FAKE_FULL || f->mode == FAKE_SENDING ||
-        f->mode == FAKE_BOUNDS) {
+        f->mode == FAKE_UNNAMED) {
         f->first[at] = read_frame(f, p);
         refuse(f, p);
         return;

@@ -43,9 +43,8 @@
 /* How many times in a row a refusal of 08T03 is followed to the node it
    names (Turborel's RULES.md D3610). */
 #define TRL_SENDS 3U
-/* The SQLSTATEs of a refusal that no later round makes again: a range
-   that keeps bounds not asked for, and a database waiting for room. */
-#define TRL_SQLSTATE_BOUNDS_UNASKED "08T04"
+/* The SQLSTATE of a refusal that no later round makes again: a database
+   waiting for room. */
 #define TRL_SQLSTATE_WAITING_ROOM "53100"
 /* The octets of an SQLSTATE's class. */
 #define TRL_CLASS_BYTES 2U
@@ -410,11 +409,10 @@ static trl_conn *followed(attempt *a, size_t host) {
     return conn;
 }
 
-/* Whether a refusal is of a host no later round makes again: 08T04, a
-   range that keeps bounds, or 53100, a database waiting for room. */
+/* Whether a refusal is of a host no later round makes again: 53100, a
+   database waiting for room, which lasts until an operator acts. */
 static bool not_made_again(const trl_failure *failure) {
-    const char *sqlstate = trl_failure_sqlstate(failure);
-    return strcmp(sqlstate, TRL_SQLSTATE_BOUNDS_UNASKED) == 0 || strcmp(sqlstate, TRL_SQLSTATE_WAITING_ROOM) == 0;
+    return strcmp(trl_failure_sqlstate(failure), TRL_SQLSTATE_WAITING_ROOM) == 0;
 }
 
 /* The connection of the host at `host`, followed where its refusal sends

@@ -61,9 +61,10 @@ failure, and cites the rule `DESIGN`:
 | 08T02 | -919 | a login refused while the database is opened again in place, as a replica's node starts, is deposed or takes over, or while a replica's database made anew, or whose log was lost, awaits its group's state; it passes once the database is open or the state installed, and connecting by settings makes its round of the hosts again within the connect timeout, as [Settings](../client/26-settings.md) says |
 | 08T01 | -919 | a login, or a session's next request, refused while the database is held REFUSED, its message the operator's; given whole, never retried, and no next server tried |
 | 08T03 | -919 | a login sent on by a node of a cluster that does not write the range named, its detail the host and port of the node that does: connecting by settings tries that node at once, as far as three times in a row (Turborel's RULES.md D3610) |
-| 08T04 | -919 | a login refused by a range of a cluster that keeps bounds, `range` not asked for: given as the server told it, the next host tried, and no later round made of it |
+| 08T05 | -919 | a login refused by a node of a cluster that serves several ranges and has no default range, the connection naming no range and no database: its message names the ranges the node serves; the next host is tried as for any refusal (Turborel's RULES.md D3619) |
 | 53100 | -918 | a login refused while the database waits for room under its STORAGE.MAX_BYTES: the next server is tried, and no round of the hosts made again for it; a statement's 53100, its files past the limit, keeps the connection |
 | 25000, 25001, 25006 | | an invalid transaction state, given whole, the transaction active or not as the Error says |
+| 25007 | -900 | a transaction over ranges whose branch on another range would change both definitions and rows: given whole, the transaction active or not as the Error says |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |
 | 26000 | -921 | a statement executed that is deallocated, or unknown to the session, as after a reset |

@@ -104,7 +104,8 @@ static void a_server_gone_loses_the_connection(trl_test *test) {
  * Verifies: [PROTOCOL Errors and notices] class 40, the transaction rolled
  * back, leaves no transaction active even of an Error that says one is,
  * the connection kept; TB911, a conflict, keeps the transaction active;
- * class 25 leaves the transaction as the Error's flag says; none is run
+ * class 25, 25007 of a transaction over ranges mixing definitions and
+ * rows among them, leaves the transaction as the Error's flag says; none is run
  * again by the driver.
  */
 static void a_transactions_failure_leaves_it_as_told(trl_test *test) {
@@ -118,7 +119,12 @@ static void a_transactions_failure_leaves_it_as_told(trl_test *test) {
     TRL_CHECK(test, o.whole && !o.lost && o.active);
     /* Class 25 is SQLCODE -917, as TBS01 and TBR04 are: a server gone is
        known by its SQLSTATE alone. */
-    static const answer states[] = {{"25000", -917, true}, {"25001", -917, true}, {"25006", -917, false}};
+    static const answer states[] = {
+        {"25000", -917, true},
+        {"25001", -917, true},
+        {"25006", -917, false},
+        {"25007", -900, true},
+    };
     for (size_t i = 0U; i < sizeof states / sizeof states[0]; ++i) {
         o = answered(states[i]);
         TRL_CHECK(test, o.whole && !o.lost && o.next_sent && o.active == states[i].active);

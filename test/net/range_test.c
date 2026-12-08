@@ -2,8 +2,8 @@
  * @file range_test.c
  * @brief The range of a cluster a connection of settings names, and the
  * refusals of a cluster's nodes, over fakes of the test's own on real
- * sockets: 08T03 followed to the node it names, 08T04 passed for the next
- * host (Turborel's RULES.md D3610, D3619).
+ * sockets: 08T03 followed to the node it names, 08T05 passed for the next
+ * host as any refusal (Turborel's RULES.md D3610, D3619).
  */
 #include "codec/kinds.h"
 #include "fake.h"
@@ -150,29 +150,33 @@ static void a_fourth_refusal_sent_on_is_not_followed(trl_test *test) {
 }
 
 /**
- * Verifies: [CLIENT Several servers] a refusal of 08T04, a range that
- * keeps bounds, is given as the server told it, the next host tried, and
- * no later round made again of it, while another host's 08T02 makes the
- * rounds again (Turborel's RULES.md D3610).
+ * Verifies: [CLIENT Several servers] a refusal of 08T05, a node of
+ * several ranges with no default range and a connection naming none, is a
+ * refusal as any other: the next host tried, made again in a later round
+ * as another host's 08T02 makes the rounds again, and, of the last host,
+ * given as the server told it, its message naming the ranges
+ * (Turborel's RULES.md D3619).
  */
-static void bounds_not_asked_are_passed_for_the_next(trl_test *test) {
-    fake bounds;
+static void a_range_not_named_is_passed_for_the_next(trl_test *test) {
+    fake unnamed;
     fake reopening;
-    memset(&bounds, 0, sizeof bounds);
+    memset(&unnamed, 0, sizeof unnamed);
     memset(&reopening, 0, sizeof reopening);
-    TRL_CHECK(test, fake_start(&bounds, FAKE_BOUNDS, 3, NULL) && fake_start(&reopening, FAKE_REOPENING, 3, NULL));
+    TRL_CHECK(test, fake_start(&unnamed, FAKE_UNNAMED, 4, NULL) && fake_start(&reopening, FAKE_REOPENING, 3, NULL));
     char ports[TEXT_BYTES];
-    trl_format(ports, sizeof ports, "%u,%u", (unsigned int)bounds.port, (unsigned int)reopening.port);
+    trl_format(ports, sizeof ports, "%u,%u", (unsigned int)unnamed.port, (unsigned int)reopening.port);
     trl_conn *conn = NULL;
     TRL_CHECK(test, connected(ports, NULL, &conn) == TRL_OK && trl_conn_ping(conn) == TRL_OK);
     trl_conn_free(conn);
-    trl_format(ports, sizeof ports, "%u", (unsigned int)bounds.port);
+    trl_format(ports, sizeof ports, "%u", (unsigned int)unnamed.port);
     TRL_CHECK(test, connected(ports, NULL, &conn) == TRL_FAILED &&
-                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08T04") == 0);
+                        strcmp(trl_failure_sqlstate(trl_conn_failure(conn)), "08T05") == 0 &&
+                        strcmp(trl_failure_message(trl_conn_failure(conn)),
+                               "the node serves the ranges 1 and 2: name one, or a database") == 0);
     trl_conn_free(conn);
-    fake_stop(&bounds);
+    fake_stop(&unnamed);
     fake_stop(&reopening);
-    TRL_CHECK(test, bounds.first[0] == TRL_KIND_HELLO && bounds.first[1] == TRL_KIND_HELLO && bounds.first[2] == 0U);
+    TRL_CHECK(test, unnamed.first[2] == TRL_KIND_HELLO && unnamed.first[3] == TRL_KIND_HELLO);
     TRL_CHECK(test, reopening.first[2] == TRL_KIND_HELLO);
 }
 
@@ -181,7 +185,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(every_hello_asks_range),
         TRL_TEST_CASE(a_refusal_sent_on_is_followed),
         TRL_TEST_CASE(a_fourth_refusal_sent_on_is_not_followed),
-        TRL_TEST_CASE(bounds_not_asked_are_passed_for_the_next),
+        TRL_TEST_CASE(a_range_not_named_is_passed_for_the_next),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }
