@@ -18,6 +18,9 @@
 /** @brief The longest path of a fake's Unix socket. */
 #define FAKE_PATH_BYTES 104U
 
+/** @brief How long a FAKE_HOLDING_THEN_CLOSE holds a connection before it closes, in milliseconds. */
+#define FAKE_HOLD_MS 1500U
+
 /** @brief How late a slow fake answers, in milliseconds. */
 #define FAKE_SLOW_MS 300U
 
@@ -62,6 +65,10 @@ typedef enum fake_mode {
     /** @brief Reads Hello, refuses it as a node of several ranges and no default range, the connection naming none
        (08T05), and closes. */
     FAKE_UNNAMED,
+    /** @brief Takes the connection, answers nothing for FAKE_HOLD_MS, then closes, as a server shutting down does. */
+    FAKE_HOLDING_THEN_CLOSE,
+    /** @brief Takes the connection and resets it at once. */
+    FAKE_RESET,
 } fake_mode;
 
 /** @brief A fake server. */

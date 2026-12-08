@@ -40,6 +40,8 @@
 
 #define BACKLOG 4
 #define NS_PER_MS 1000000L
+/* Milliseconds in a second. */
+#define MS_PER_S 1000U
 /* The most a closing server reads of what the client still sends, and how long it waits for it. */
 #define END_MOST 65536U
 #define END_WAIT_MS 1000
@@ -212,6 +214,9 @@ static bool secure(fake *f, peer *p) {
    the tests fail on purpose fails it, has no last reply, and is closed at
    once. */
 static void end(peer *p) {
+    if (p->fd < 0) {
+        return;
+    }
 #ifdef TRL_HAVE_TLS
     if (p->ssl != NULL) {
         (void)SSL_shutdown((SSL *)p->ssl);
@@ -307,6 +312,15 @@ static void take(fake *f, int i, peer *p) {
         }
     } else if (f->mode == FAKE_SILENT) {
         drain(p);
+    } else if (f->mode == FAKE_HOLDING_THEN_CLOSE) {
+        struct timespec held = {(time_t)(FAKE_HOLD_MS / MS_PER_S), (long)(FAKE_HOLD_MS % MS_PER_S) * NS_PER_MS};
+        (void)nanosleep(&held, NULL);
+    } else if (f->mode == FAKE_RESET) {
+        /* A linger of no time makes the close a reset. */
+        struct linger reset = {1, 0};
+        (void)setsockopt(p->fd, SOL_SOCKET, SO_LINGER, &reset, sizeof reset);
+        (void)close(p->fd);
+        p->fd = -1;
     }
 }
 
