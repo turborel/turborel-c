@@ -307,9 +307,11 @@ static const char *advice(const tls_state *state, const char *why) {
         return "; the server's certificate does not verify: trust the authority that signed it by tls_roots, or "
                "choose a weaker tls_mode knowingly, as require, which encrypts without verifying";
     }
-    bool unanswered = state->inner_failed || strstr(why, "wrong version number") != NULL ||
-                      strstr(why, "packet length") != NULL || strstr(why, "unexpected eof") != NULL ||
-                      strstr(why, "closed the connection") != NULL;
+    /* A server that answered nothing in time was not seen to offer no TLS:
+       a wait that ran out is told as one, never as TLS not offered. */
+    bool unanswered = (state->inner_failed && !state->inner.error.timed_out) ||
+                      strstr(why, "wrong version number") != NULL || strstr(why, "packet length") != NULL ||
+                      strstr(why, "unexpected eof") != NULL || strstr(why, "closed the connection") != NULL;
     if (unanswered) {
         return "; the server offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP "
                "knowingly, by tls_mode disable or prefer";
@@ -326,6 +328,13 @@ static bool handshake(tls_state *state, trl_failure *failure) {
     trl_io_error why;
     describe(state, &why);
     char message[TRL_FAILURE_MESSAGE_BYTES];
+    if (state->inner_failed && why.timed_out) {
+        trl_format(message, sizeof message,
+                   "the TLS handshake timed out: the server answered nothing within the connect timeout (%s)",
+                   why.text);
+        trl_failure_broken(failure, message);
+        return false;
+    }
     trl_format(message, sizeof message, "the TLS handshake failed: %s%s", why.text, advice(state, why.text));
     trl_failure_broken(failure, message);
     return false;

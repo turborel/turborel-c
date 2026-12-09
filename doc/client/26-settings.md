@@ -252,7 +252,10 @@ platform's by `tls_system_roots`, or choose a weaker mode knowingly; of
 a certificate that does not verify, to trust its authority by
 `tls_roots`, or choose a weaker mode knowingly; of a server that offers
 no TLS, to offer it, or connect over plain TCP knowingly by `disable` or
-`prefer`. `channel_binding`, unless named, is `require` for SCRAM over
+`prefer`. A server that answers nothing to the handshake within the
+connect timeout, as one a proxy holds while its database wakes, fails
+it as a handshake that timed out (SQLSTATE 08006), never as one that
+offers no TLS. `channel_binding`, unless named, is `require` for SCRAM over
 TLS that `verify-ca` or `verify-full` verifies, else `prefer`, as
 `trl_settings_binding_for` gives it; `require` refuses, before anything
 is sent, a connection not over TLS or a password not proved by SCRAM.

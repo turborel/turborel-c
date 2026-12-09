@@ -450,10 +450,35 @@ static void the_default_refusals_say_what_to_do(trl_test *test) {
                                    "tls_roots, or choose a weaker tls_mode knowingly"));
     fake_stop(&f);
     memset(&f, 0, sizeof f);
-    TRL_CHECK(test, fake_start(&f, FAKE_READY, 1, NULL));
+    /* A server of no TLS, which closes as it reads the handshake's first bytes. */
+    TRL_CHECK(test, fake_start(&f, FAKE_CLOSE, 2, NULL));
     TRL_CHECK(test, refused_saying(f.port, "/?tls_roots=" DIR "/ca.pem",
                                    "the server offers no TLS here: offer it by the server's SERVER.TLS, or connect "
                                    "over plain TCP knowingly, by tls_mode disable or prefer"));
+    fake_stop(&f);
+}
+
+/**
+ * Verifies: [CLIENT Timeouts] a server that takes the connection and
+ * answers nothing to the TLS handshake, as one a proxy holds while its
+ * database wakes, fails the connect as the connect timeout runs out, told
+ * as a handshake that timed out (SQLSTATE 08006), never as a server that
+ * offers no TLS, whatever the mode that asks for TLS [CLIENT TLS by mode].
+ */
+static void a_handshake_unanswered_times_out(trl_test *test) {
+    fake f;
+    memset(&f, 0, sizeof f);
+    TRL_CHECK(test, fake_start(&f, FAKE_SILENT, 1, NULL));
+    char text[1024];
+    (void)snprintf(text, sizeof text, "turborel://ann@127.0.0.1:%u/?tls_mode=require&connect_timeout=1",
+                   (unsigned int)f.port);
+    trl_conn *conn = NULL;
+    TRL_CHECK(test, trl_connect_uri(text, &conn) == TRL_FAILED);
+    const trl_failure *failure = trl_conn_failure(conn);
+    TRL_CHECK(test, strcmp(trl_failure_sqlstate(failure), "08006") == 0 &&
+                        strstr(trl_failure_message(failure), "the TLS handshake timed out") != NULL &&
+                        strstr(trl_failure_message(failure), "offers no TLS") == NULL);
+    trl_conn_free(conn);
     fake_stop(&f);
 }
 
@@ -467,7 +492,7 @@ int main(int argc, char **argv) {
         TRL_TEST_CASE(a_handshake_fails_as_it_should),      TRL_TEST_CASE(a_session_runs_over_tls),
         TRL_TEST_CASE(scram_names_its_binding_over_tls),    TRL_TEST_CASE(a_programs_own_tls_stream_is_bound),
         TRL_TEST_CASE(null_arguments_are_refused),          TRL_TEST_CASE(versions_groups_and_certificates_in_memory),
-        TRL_TEST_CASE(the_default_refusals_say_what_to_do),
+        TRL_TEST_CASE(the_default_refusals_say_what_to_do), TRL_TEST_CASE(a_handshake_unanswered_times_out),
     };
     return trl_test_main(argc, argv, cases, TRL_TEST_COUNT(cases));
 }
