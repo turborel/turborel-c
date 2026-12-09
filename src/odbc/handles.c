@@ -8,6 +8,7 @@
  */
 #include "memory.h"
 #include "odbc/odbc.h"
+#include "sync.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -53,7 +54,8 @@ static SQLRETURN dbc_new(trl_odbc_env *env, SQLHANDLE *out) {
         return trl_odbc_fail(&env->diag, "HY010", "Function sequence error: SQL_ATTR_ODBC_VERSION is not set");
     }
     trl_odbc_dbc *dbc = trl_calloc(1U, sizeof *dbc);
-    if (dbc == NULL) {
+    if (dbc == NULL || !trl_lock_init(&dbc->calls)) {
+        free(dbc);
         return trl_odbc_no_memory(&env->diag);
     }
     dbc->kind = SQL_HANDLE_DBC;
@@ -183,6 +185,7 @@ static SQLRETURN dbc_free(trl_odbc_dbc *dbc) {
     }
     trl_odbc_clear(&dbc->diag);
     free(dbc->dsn);
+    trl_lock_destroy(&dbc->calls);
     dbc->kind = 0;
     free(dbc);
     return SQL_SUCCESS;

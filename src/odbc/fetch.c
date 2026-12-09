@@ -226,7 +226,10 @@ static SQLRETURN scrolled(trl_odbc_stmt *stmt, SQLSMALLINT orientation, SQLLEN o
         return trl_odbc_fail(&stmt->diag, "HY106", "Fetch type out of range: the cursor is forward only");
     }
     if (stmt->scrolled != NULL) {
-        return trl_odbc_scroll_fetch(stmt, orientation, offset);
+        trl_odbc_call_begin(stmt);
+        SQLRETURN fetched = trl_odbc_scroll_fetch(stmt, orientation, offset);
+        trl_odbc_call_end(stmt);
+        return fetched;
     }
     size_t first = first_of(stmt, orientation, offset);
     if (first == SIZE_MAX) {

@@ -58,7 +58,7 @@ The calls a program makes most, by what each does:
 | Tell the null value | `trl_result_text` giving null, or `trl_value_is_null` |
 | Count the rows a statement changed | `trl_conn_rows_affected` |
 | Free a result | `trl_result_free` |
-| Cancel a statement running | `trl_cancel` ([Connections](21-connections.md)) |
+| Cancel a statement running | `trl_cancel`, or `trl_cancel_call` of a call marked by `trl_conn_call_begin` ([Connections](21-connections.md)) |
 | Read and write large objects | the large object calls ([Large Objects](24-large-objects.md)) |
 | Copy rows into a table in bulk, or export a query's rows | the copy and export calls ([Copy, Import and Export](25-copy.md)) |
 | Take a statement's notices as they come | `trl_conn_set_notice_handler` |

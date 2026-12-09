@@ -225,4 +225,8 @@ without Terminate, the server rolling back what was open.
 A canceller, made of a connection by `trl_canceller_new`, cancels the
 statement it is running from another thread: `trl_cancel` sends the
 connection's key over a connection of its own, and the statement fails
-with SQLCODE -920, SQLSTATE TB920.
+with SQLCODE -920, SQLSTATE TB920. The connection is kept, and sends
+nothing more until the server has the Cancel, so the Cancel never stops
+its next statement. A timer that cancels a call it was armed for uses
+`trl_cancel_call` with the ticket `trl_conn_call_begin` gave, which sends
+nothing once `trl_conn_call_end` has marked the call ended.

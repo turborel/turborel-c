@@ -13,6 +13,7 @@
 #include "codec/frame.h"
 #include "codec/kinds.h"
 #include "codec/replies.h"
+#include "conn/cancel_gate.h"
 #include "conn/conn.h"
 #include "conn/target.h"
 #include "debug/debug.h"
@@ -129,6 +130,11 @@ static size_t released_first(trl_conn *conn) {
 }
 
 bool trl_conn_send(trl_conn *conn) {
+    if (conn->cancel_gate != NULL) {
+        /* No request while a Cancel of the connection is in flight, so it
+           finds the statement it was sent for, or none. */
+        trl_cancel_gate_before_send(conn->cancel_gate);
+    }
     if (conn->lost) {
         trl_failure_copy(&conn->failure, &conn->lost_by);
         trl_buffer_free(&conn->out);

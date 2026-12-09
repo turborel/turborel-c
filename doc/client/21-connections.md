@@ -410,6 +410,7 @@ every call on a lost connection fails as it was lost.
 ### NAME
 
 `trl_canceller_new`, `trl_cancel`, `trl_cancel_within`,
+`trl_conn_call_begin`, `trl_conn_call_end`, `trl_cancel_call`,
 `trl_canceller_failure`, `trl_canceller_free`: a statement cancelled
 from another thread.
 
@@ -421,6 +422,9 @@ from another thread.
 trl_status trl_canceller_new(trl_conn *conn, trl_canceller **out);
 trl_status trl_cancel(trl_canceller *canceller);
 trl_status trl_cancel_within(trl_canceller *canceller, uint32_t within_ms);
+trl_status trl_conn_call_begin(trl_conn *conn, uint64_t *ticket);
+void trl_conn_call_end(trl_conn *conn, uint64_t ticket);
+trl_status trl_cancel_call(trl_canceller *canceller, uint64_t ticket);
 const trl_failure *trl_canceller_failure(const trl_canceller *canceller);
 void trl_canceller_free(trl_canceller *canceller);
 ```
@@ -434,6 +438,21 @@ Cancel with the key Ready gave as its first and only
 message, and reads until the server closes; the statement cancelled
 fails with SQLCODE -920, SQLSTATE TB920 [PROTOCOL Cancel 'Z']. It gives
 up after 10 seconds, or `within_ms` [CLIENT Running statements].
+
+Cancel names the session alone, and the server cancels the statement the
+session runs as it arrives. So the connection sends no request while a
+Cancel of it is in flight: the Cancel finds the statement that ran as it
+was sent, or none if that one has ended, never the next, and the
+connection then goes on, kept. A second Cancel made while one is in
+flight sends nothing.
+
+A program that cancels from a timer, which may fire after the call it
+was armed for has ended, marks the call: `trl_conn_call_begin` gives a
+ticket on the connection's thread before the call, `trl_conn_call_end`
+marks it ended after, and `trl_cancel_call` of the ticket cancels the
+call while it runs and sends nothing once it has ended, so a late Cancel
+never stops the next statement. `trl_cancel` cancels whatever the
+connection runs when it is sent.
 
 ### ERRORS
 

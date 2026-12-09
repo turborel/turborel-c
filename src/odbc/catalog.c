@@ -240,7 +240,9 @@ SQLRETURN trl_odbc_catalog_run(trl_odbc_stmt *stmt, trl_odbc_sql *sql) {
         sql->data = NULL;
         return ready;
     }
+    trl_odbc_call_begin(stmt);
     trl_status ran = trl_query(conn, sql->data, &result);
+    trl_odbc_call_end(stmt);
     free(sql->data);
     sql->data = NULL;
     if (ran != TRL_OK) {

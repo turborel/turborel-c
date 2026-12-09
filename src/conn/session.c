@@ -14,6 +14,7 @@
 #include "codec/kinds.h"
 #include "codec/replies.h"
 #include "codec/requests.h"
+#include "conn/cancel_gate.h"
 #include "conn/conn.h"
 #include "conn/target.h"
 #include "failure.h"
@@ -349,6 +350,7 @@ void trl_conn_free(trl_conn *conn) {
     trl_conn_free_told(conn);
     trl_statements_let_go(conn);
     free(conn->released);
+    trl_cancel_gate_release(conn->cancel_gate);
     trl_cleanse(conn->key, sizeof conn->key);
     free(conn);
 }

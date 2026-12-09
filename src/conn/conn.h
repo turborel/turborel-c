@@ -10,6 +10,7 @@
 #include "codec/buffer.h"
 #include "codec/replies.h"
 #include "codec/tail.h"
+#include "conn/cancel_gate.h"
 #include "failure.h"
 #include "net/tls.h"
 #include "net/transport.h"
@@ -142,6 +143,9 @@ struct trl_conn {
     uint32_t max_body;
     /** @brief The number the next statement prepared takes. */
     uint32_t next_statement;
+    /** @brief The gate it shares with its cancellers, made with the first of them or the first call marked; null
+     * before. */
+    trl_cancel_gate *cancel_gate;
     /** @brief The handles of the statements it prepared that trl_statement_free() releases, the newest first. */
     trl_statement *statements;
     /** @brief The requests that let go of statements, each a Close of a cursor or a Deallocate, sent before its next

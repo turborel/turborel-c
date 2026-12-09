@@ -313,11 +313,49 @@ TRL_API trl_status trl_canceller_new(trl_conn *conn, trl_canceller **out);
  * TRL_CANCEL_WITHIN_MS if the server does not answer. The statement fails
  * with SQLCODE -920 (SQLSTATE TB920).
  *
+ * The connection sends no request while the Cancel is in flight, so it
+ * reaches the statement that ran as it was sent, or none if that one has
+ * ended, never the next. A program that cancels from a timer, which may
+ * fire after the call it was armed for has ended, uses trl_cancel_call()
+ * instead, which sends nothing once that call has ended.
+ *
  * @param canceller The canceller, used on one thread at a time, which may
  * be another than the connection's.
- * @return TRL_OK; TRL_FAILED; TRL_INVALID_ARGUMENT if it is null.
+ * @return TRL_OK, of a Cancel sent, or of none as another is in flight;
+ * TRL_FAILED; TRL_INVALID_ARGUMENT if it is null.
  */
 TRL_API trl_status trl_cancel(trl_canceller *canceller);
+
+/**
+ * @brief Marks a call the program makes on the connection, on its thread,
+ * as one trl_cancel_call() may cancel by `ticket` until trl_conn_call_end().
+ *
+ * @param conn The connection.
+ * @param ticket Where the call's ticket goes, never 0.
+ * @return TRL_OK; TRL_INVALID_ARGUMENT if a pointer is null; TRL_NO_MEMORY.
+ */
+TRL_API trl_status trl_conn_call_begin(trl_conn *conn, uint64_t *ticket);
+
+/**
+ * @brief Marks the call of `ticket` ended, on the connection's thread: a
+ * trl_cancel_call() of it sends nothing from now on.
+ *
+ * @param conn The connection; null does nothing.
+ * @param ticket The call's ticket.
+ */
+TRL_API void trl_conn_call_end(trl_conn *conn, uint64_t ticket);
+
+/**
+ * @brief Cancels the call of `ticket`, if it still runs, as trl_cancel()
+ * cancels; once trl_conn_call_end() has marked it ended, sends nothing, so a
+ * late Cancel never stops another statement.
+ *
+ * @param canceller The canceller.
+ * @param ticket The ticket trl_conn_call_begin() gave.
+ * @return TRL_OK, of a Cancel sent or of none needed; TRL_FAILED;
+ * TRL_INVALID_ARGUMENT if the canceller is null or the ticket 0.
+ */
+TRL_API trl_status trl_cancel_call(trl_canceller *canceller, uint64_t ticket);
 
 /**
  * @brief Cancels as trl_cancel() does, giving up after `within_ms`.

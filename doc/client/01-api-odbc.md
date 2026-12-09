@@ -170,8 +170,11 @@ and SQL_ATTR_NOSCAN all work as ODBC describes. SQL_ATTR_QUERY_TIMEOUT
 is the session's STATEMENT.TIMEOUT_MS while the statement runs, so the
 server cancels a statement that runs past it, which then fails as its
 timeout's (HYT00), the connection kept. A statement is also stopped by
-SQLCancel from another thread, which cancels it on the server
-[PROTOCOL Cancel 'Z'].
+SQLCancel from another thread, which cancels the function running on it
+on the server [PROTOCOL Cancel 'Z']. Once that function has ended,
+SQLCancel sends nothing, and the connection sends no request while a
+Cancel of it is in flight, so a SQLCancel never stops another statement
+of the connection's; the connection is kept.
 
 Each statement has its four implicit descriptors. A descriptor the
 application allocates on the connection may take the place of a

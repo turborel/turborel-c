@@ -16,6 +16,7 @@
 #include "odbc/params.h"
 #include "odbc/types.h"
 #include "stmt/stmt.h"
+#include "sync.h"
 #include "turborel/turborel.h"
 
 #include <ctype.h>
@@ -148,7 +149,8 @@ static SQLRETURN executed(trl_odbc_stmt *stmt, trl_statement *statement, const c
     return given == SQL_SUCCESS ? done : given;
 }
 
-SQLRETURN trl_odbc_exec_direct(trl_odbc_stmt *stmt, const char *sql) {
+/* SQLExecDirect's work. */
+static SQLRETURN exec_direct(trl_odbc_stmt *stmt, const char *sql) {
     trl_odbc_clear(&stmt->diag);
     trl_odbc_close_cursor(stmt);
     trl_odbc_unprepare(stmt);
@@ -174,6 +176,13 @@ SQLRETURN trl_odbc_exec_direct(trl_odbc_stmt *stmt, const char *sql) {
         }
     }
     free(text);
+    return returned;
+}
+
+SQLRETURN trl_odbc_exec_direct(trl_odbc_stmt *stmt, const char *sql) {
+    trl_odbc_call_begin(stmt);
+    SQLRETURN returned = exec_direct(stmt, sql);
+    trl_odbc_call_end(stmt);
     return returned;
 }
 
@@ -243,7 +252,10 @@ TRL_ODBC_EXPORT SQLRETURN SQL_API SQLExecute(SQLHSTMT handle) {
         return trl_odbc_fail(&stmt->diag, "24000", "Invalid cursor state");
     }
     stmt->row_count = -1;
-    return executed(stmt, stmt->prepared, NULL, false);
+    trl_odbc_call_begin(stmt);
+    SQLRETURN returned = executed(stmt, stmt->prepared, NULL, false);
+    trl_odbc_call_end(stmt);
+    return returned;
 }
 
 TRL_ODBC_EXPORT SQLRETURN SQL_API SQLNumParams(SQLHSTMT handle, SQLSMALLINT *count) {
@@ -385,15 +397,40 @@ TRL_ODBC_EXPORT SQLRETURN SQL_API SQLCloseCursor(SQLHSTMT handle) {
     return SQL_SUCCESS;
 }
 
+void trl_odbc_call_begin(trl_odbc_stmt *stmt) {
+    uint64_t ticket = 0U;
+    if (stmt->dbc->conn == NULL || trl_conn_call_begin(stmt->dbc->conn, &ticket) != TRL_OK) {
+        return;
+    }
+    trl_lock_take(&stmt->dbc->calls);
+    stmt->ticket = ticket;
+    trl_lock_give(&stmt->dbc->calls);
+}
+
+void trl_odbc_call_end(trl_odbc_stmt *stmt) {
+    trl_lock_take(&stmt->dbc->calls);
+    uint64_t ticket = stmt->ticket;
+    stmt->ticket = 0U;
+    trl_lock_give(&stmt->dbc->calls);
+    if (ticket != 0U) {
+        trl_conn_call_end(stmt->dbc->conn, ticket);
+    }
+}
+
 TRL_ODBC_EXPORT SQLRETURN SQL_API SQLCancel(SQLHSTMT handle) {
     trl_odbc_stmt *stmt = trl_odbc_stmt_of(handle);
     if (stmt == NULL) {
         return SQL_INVALID_HANDLE;
     }
-    /* Called from another thread while the statement runs, it asks the
-       server to cancel it; else there is nothing to cancel. */
+    /* Called from another thread while a function of the statement runs,
+       it asks the server to cancel it; once that function has ended it
+       sends nothing, so it never stops another statement of the
+       connection's [PROTOCOL Cancel 'Z']. */
+    trl_lock_take(&stmt->dbc->calls);
+    uint64_t ticket = stmt->ticket;
+    trl_lock_give(&stmt->dbc->calls);
     trl_canceller *canceller = stmt->dbc->canceller;
-    if (canceller != NULL && trl_cancel(canceller) != TRL_OK) {
+    if (canceller != NULL && ticket != 0U && trl_cancel_call(canceller, ticket) != TRL_OK) {
         return trl_odbc_failed(&stmt->diag, trl_canceller_failure(canceller));
     }
     return SQL_SUCCESS;

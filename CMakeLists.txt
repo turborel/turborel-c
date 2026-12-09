@@ -78,6 +78,7 @@ add_library(
   src/bulk/names.c
   src/bulk/native.c
   src/conn/cancel.c
+  src/conn/cancel_gate.c
   src/conn/conn.c
   src/conn/control.c
   src/conn/frames.c

@@ -25,6 +25,7 @@
 #include <sqlucode.h>
 // NOLINTEND(misc-include-cleaner)
 
+#include "sync.h"
 #include "turborel/turborel.h"
 
 #include <stdbool.h>
@@ -111,6 +112,8 @@ struct trl_odbc_dbc {
     SQLUINTEGER login_timeout;
     /** @brief What cancels its statement running, from another thread; made as it connects. */
     trl_canceller *canceller;
+    /** @brief Guards each statement's ticket, which SQLCancel reads from another thread. */
+    trl_lock calls;
     /** @brief Its statements not yet freed, the last allocated first. */
     trl_odbc_stmt *statements;
     /** @brief The descriptors the application allocated, not yet freed. */
@@ -252,9 +255,18 @@ struct trl_odbc_stmt {
     long long scroll_start;
     /** @brief Where the server's cursor is, less the rowset's first row. */
     long long scroll_d;
+    /** @brief The ticket of the function running on it, which SQLCancel cancels; 0 if none, guarded by its
+     * connection's `calls`. */
+    uint64_t ticket;
     /** @brief The next statement of its connection. */
     trl_odbc_stmt *next;
 };
+
+/** @brief Marks a function begun on `stmt`, one SQLCancel of it may cancel until trl_odbc_call_end(). */
+void trl_odbc_call_begin(trl_odbc_stmt *stmt);
+
+/** @brief Marks the function running on `stmt` ended: a SQLCancel of it sends nothing from now on. */
+void trl_odbc_call_end(trl_odbc_stmt *stmt);
 
 /* Handles. */
 
