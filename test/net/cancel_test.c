@@ -23,9 +23,9 @@
 /* How long the Cancel in flight waits for the fake, which holds it, in
    milliseconds; how long after it the connection's next request is made;
    and how much the request must have waited, with room for the clock. */
-#define HELD_MS 500U
-#define AFTER_MS 100U
-#define WAITED_MS 300U
+#define HELD_MS 2000U
+#define AFTER_MS 300U
+#define WAITED_MS 1200U
 
 /* Connects to the fake `f` as ann by trust. */
 static trl_conn *trusted(const fake *f) {

@@ -5,6 +5,10 @@
  * start, often after it has ended, and no other call is ever stopped
  * [PROTOCOL Cancel 'Z'] [CLIENT Running statements].
  */
+#ifndef __APPLE__
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp,readability-identifier-naming)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "format.h"
 #include "harness.h"
 #include "live.h"
